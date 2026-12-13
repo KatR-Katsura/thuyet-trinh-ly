@@ -1,0 +1,2145 @@
+<!DOCTYPE html>
+<!-- STATUS
+  Đã xong: S01-S10 done; S10 nền dựng bằng Canvas (Mặt Trời chuyển động, hành tinh vẽ đường xoắn), không còn dùng video
+  Còn lại: NOTES còn TODO (lời nói soạn riêng)
+  Vấn đề đã biết: fps chưa đo; vòng xoắn phóng đại, không theo tỉ lệ; có thể xóa assets/s10-bg.webm
+-->
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hệ địa tâm và hệ nhật tâm · Vật lí 10</title>
+<!-- Chạy hoàn toàn ngoại tuyến. Three.js (MIT) và Inter (OFL) nằm trong assets/. -->
+<style>
+/* ================= 01. FONT + BIẾN CHUNG ================= */
+@font-face{font-family:'Inter';font-weight:100 900;font-display:block;src:url(assets/fonts/inter-vietnamese-wght-normal.woff2) format('woff2');unicode-range:U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB}
+@font-face{font-family:'Inter';font-weight:100 900;font-display:block;src:url(assets/fonts/inter-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Inter';font-weight:100 900;font-display:block;src:url(assets/fonts/inter-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{--f:'Inter',system-ui,sans-serif;--ease:cubic-bezier(.22,.8,.2,1);--ease-io:cubic-bezier(.65,0,.35,1);
+  --u:min(calc(100vw / 1920), calc(100vh / 1080));
+  --safe:max(5vw, calc(var(--u)*80));
+  --ink:#F2F4F8;--mute:#C3C9DA;--line:rgba(255,255,255,.22);--acc:#E8C77A}
+/* màu nhấn chuyển mượt cùng lúc với nền và camera */
+@property --acc{syntax:'<color>';inherits:true;initial-value:#E8C77A}
+:root{transition:--acc .9s var(--ease-io)}
+
+/* ================= 02. TOÀN MÀN HÌNH VÀ CÁC LỚP ================= */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden;font-family:var(--f);-webkit-font-smoothing:antialiased}
+#stage{position:fixed;inset:0;overflow:hidden;user-select:none;background:radial-gradient(ellipse at 70% 45%,var(--n2,#1B2A6B),var(--n1,#070B24) 70%)}
+#gl,#fx,#labels{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#gl{z-index:1}
+#labels{z-index:4;overflow:hidden}
+#slides{position:absolute;inset:0;z-index:10}
+#flash{position:absolute;inset:0;z-index:49;pointer-events:none;opacity:0;background:#fff}
+#fx{z-index:50}
+#blackout{position:fixed;inset:0;z-index:1000;background:#000;transition:opacity 2.4s var(--ease-io)}
+#blackout.gone{opacity:0;pointer-events:none}
+.slide{position:absolute;inset:0;visibility:hidden;color:var(--ink);overflow:hidden}
+.slide.active{visibility:visible}
+.slide:not(.active) *{animation-play-state:paused!important}
+svg{display:block}
+
+/* ================= 03. CHỮ VÀ HIỆU ỨNG HIỆN Ý ================= */
+.kick{font:600 calc(var(--u)*26)/1.2 var(--f);letter-spacing:.16em;text-transform:uppercase;color:var(--acc)}
+.t-xl{font:800 calc(var(--u)*134)/1.04 var(--f);letter-spacing:-.04em}
+.t-1{font:800 calc(var(--u)*100)/1.1 var(--f);letter-spacing:-.035em}
+.t-2{font:700 calc(var(--u)*68)/1.18 var(--f);letter-spacing:-.025em}
+.t-3{font:700 calc(var(--u)*48)/1.25 var(--f);letter-spacing:-.015em}
+.lead{font:500 calc(var(--u)*36)/1.45 var(--f)}
+em{font-style:normal;color:var(--acc)}
+.rv{opacity:0;transform:translate3d(0,calc(var(--u)*32),0);transition:opacity .9s var(--ease),transform 1.05s var(--ease);transition-delay:var(--d,0s)}
+.rv.on{opacity:1;transform:none}
+.rv.on.out{opacity:0;transform:translate3d(0,calc(var(--u)*-24),0);transition-delay:0s;pointer-events:none}
+.draw{stroke-dasharray:1;stroke-dashoffset:1;transition:stroke-dashoffset 2.4s var(--ease-io) var(--d,0s)}
+.draw.on{stroke-dashoffset:0}
+
+
+/* ================= 04. BỐ CỤC TỪNG SLIDE (toạ độ thiết kế 1920x1080, neo theo mép và tâm màn hình) ================= */
+/* S01 */
+.s-intro .box{position:absolute;left:var(--safe);top:calc(50% - var(--u)*240);width:calc(var(--u)*1000)}
+.s-intro .title{position:absolute;left:0;top:0;width:100%}
+.s-intro h1{font:800 calc(var(--u)*112)/1.14 var(--f);letter-spacing:-.04em}
+.s-intro h1 span{display:block}
+.s-intro h1 .l2{color:var(--acc)}
+.s-intro .sub{margin-top:calc(var(--u)*44);font:500 calc(var(--u)*40)/1.3 var(--f);color:var(--mute)}
+.s-intro .ask{position:absolute;left:0;top:0;width:calc(var(--u)*880);font:800 calc(var(--u)*88)/1.18 var(--f);letter-spacing:-.03em}
+.s-intro .hands{position:absolute;left:0;top:calc(var(--u)*380);display:flex;align-items:center;gap:calc(var(--u)*32);height:calc(var(--u)*112);white-space:nowrap}
+.hand-ico{width:calc(var(--u)*64);height:calc(var(--u)*64);fill:none;stroke:var(--acc);stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+#handCount{display:none;width:calc(var(--u)*190);height:calc(var(--u)*112);border:calc(var(--u)*3) dashed var(--acc);border-radius:calc(var(--u)*20);background:rgba(4,6,14,.6);color:var(--acc);text-align:center;font:800 calc(var(--u)*70)/1 var(--f);outline:none}
+#handCount:focus{border-style:solid;background:rgba(255,255,255,.1)}
+.hands.open #handCount{display:block}
+.hands.open .hand-ico{width:calc(var(--u)*48);height:calc(var(--u)*48)}
+
+/* S02 */
+.pane{position:absolute;top:calc(50% - var(--u)*410);width:calc(var(--u)*820);height:calc(var(--u)*640);border-radius:calc(var(--u)*28);overflow:hidden;border:2px solid var(--line);background:#0b1230}
+.pane.l{left:calc(50% - var(--u)*840)}.pane.r{left:calc(50% + var(--u)*20)}
+.pane svg{width:100%;height:100%}
+.pane .tag{position:absolute;left:calc(var(--u)*28);top:calc(var(--u)*22);font:600 calc(var(--u)*28)/1.2 var(--f);color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.slider-row{position:absolute;left:0;right:0;bottom:0;height:calc(var(--u)*104);display:flex;align-items:center;gap:calc(var(--u)*26);padding:0 calc(var(--u)*32);background:rgba(4,6,14,.82);font:700 calc(var(--u)*30)/1 var(--f);color:#fff}
+#timeOut{width:calc(var(--u)*110);text-align:right;color:var(--acc);font-variant-numeric:tabular-nums}
+input[type=range]{flex:1;height:calc(var(--u)*56);-webkit-appearance:none;appearance:none;background:transparent;cursor:pointer;touch-action:none}
+input[type=range]::-webkit-slider-runnable-track{height:calc(var(--u)*10);border-radius:calc(var(--u)*5);background:rgba(255,255,255,.35)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:calc(var(--u)*44);height:calc(var(--u)*44);margin-top:calc(var(--u)*-17);border-radius:50%;background:var(--acc);border:calc(var(--u)*3) solid #fff}
+input[type=range]::-moz-range-track{height:calc(var(--u)*10);border-radius:calc(var(--u)*5);background:rgba(255,255,255,.35)}
+input[type=range]::-moz-range-thumb{width:calc(var(--u)*38);height:calc(var(--u)*38);border-radius:50%;background:var(--acc);border:calc(var(--u)*3) solid #fff}
+input[type=range]:focus-visible{outline:3px solid #fff;border-radius:12px}
+.s-eyes .cap{position:absolute;left:calc(50% + var(--u)*20);top:calc(50% + var(--u)*246);width:calc(var(--u)*820);text-align:center;font:500 calc(var(--u)*28)/1.4 var(--f);color:var(--mute)}
+.s-eyes .cap.l{left:calc(50% - var(--u)*840)}
+.s-eyes .see,.s-eyes .real{position:absolute;left:0;width:100%;text-align:center}
+.s-eyes .see{top:calc(50% + var(--u)*310)}
+.s-eyes .real{top:calc(50% + var(--u)*384);color:var(--acc)}
+.road{animation:slide var(--t) linear infinite;will-change:transform}
+@keyframes slide{to{transform:translate3d(-960px,0,0)}} /* đơn vị trong viewBox của SVG */
+
+/* S03 */
+.s-shift .rv:not(.on){transition-delay:0s}   /* lùi bước: phụ đề tắt ngay, không chờ nhịp biến hình */
+.lower .sub.pt{margin-top:calc(var(--u)*14);font:500 max(15px,calc(var(--u)*44))/1.32 var(--f);color:var(--ink);text-shadow:0 2px 14px rgba(0,0,0,.7)}
+.scope{position:absolute;left:calc(50% - var(--u)*40);top:calc(50% - var(--u)*430);width:calc(var(--u)*720);height:calc(var(--u)*720);border-radius:50%;overflow:hidden;background:#02050C;border:calc(var(--u)*6) solid rgba(210,220,255,.35);box-shadow:0 0 0 calc(var(--u)*14) rgba(3,6,14,.55),0 0 calc(var(--u)*120) rgba(0,0,0,.6);transition:opacity .9s var(--ease),transform 1.05s var(--ease),border-color .9s}
+.scope.hot{border-color:var(--acc)}
+.scope canvas{width:100%;height:100%;display:block}
+.mdl{position:absolute;top:calc(50% - var(--u)*450);width:calc(var(--u)*800);height:calc(var(--u)*800)}
+.s-models .dim{position:absolute;inset:0;background:rgba(1,3,9,.42);pointer-events:none}
+.mdl.l{left:calc(50% - var(--u)*840)}.mdl.r{left:calc(50% + var(--u)*40)}
+.mdl canvas{width:100%;height:100%;display:block}
+.lim{position:absolute;left:calc(50% + var(--u)*10);top:calc(50% - var(--u)*440);width:calc(var(--u)*900);height:calc(var(--u)*900)}
+.lim canvas{width:100%;height:100%;display:block}
+.bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);transition:opacity 1.6s var(--ease)}
+.bgvid.on{opacity:1}
+#endFade{position:fixed;inset:0;z-index:900;background:#000;opacity:0;pointer-events:none;transition:opacity 3s var(--ease-io)}
+#endFade.on{opacity:1}
+.s-end .lower{max-width:calc(var(--u)*1100)}
+.subs{display:grid}.subs>*{grid-area:1/1}   /* ba dòng phụ đề chồng một chỗ, mỗi bước hiện một dòng */
+.dragzone{position:absolute;left:calc(50% - var(--u)*200);top:calc(50% - var(--u)*450);width:calc(var(--u)*1080);height:calc(var(--u)*870);cursor:grab;touch-action:none}
+.dragzone.dragging{cursor:grabbing}
+
+/* Thẻ chương + lower-third (dùng lại từ S04) */
+.chapter{position:absolute;left:var(--safe);top:calc(var(--u)*56)}
+.lower{position:absolute;left:var(--safe);bottom:calc(var(--u)*72);max-width:calc(var(--u)*1060)}
+.lower .sub{margin-top:calc(var(--u)*14);font:500 max(14px,calc(var(--u)*36))/1.4 var(--f);color:var(--mute)}
+
+.s-epi .lower{bottom:calc(var(--u)*44);text-shadow:0 2px 12px #000}
+
+/* Slide ẩn: nguồn */
+.s-sources .box{position:absolute;left:var(--safe);right:var(--safe);top:calc(50% - var(--u)*380);max-height:calc(var(--u)*820);overflow:auto}
+#srcList{margin-top:calc(var(--u)*40);column-count:2;column-gap:calc(var(--u)*90);font:500 max(13px,calc(var(--u)*24))/1.5 var(--f)}
+#srcList h3{font-size:max(12px,calc(var(--u)*20));letter-spacing:.14em;color:var(--acc);margin-top:calc(var(--u)*24);break-after:avoid}
+
+/* Nhãn 3D */
+.lb{position:absolute;left:0;top:0;white-space:nowrap;font:600 max(13px,calc(var(--u)*28))/1.2 var(--f);color:#fff;text-shadow:0 0 6px #000,0 2px 10px #000;will-change:transform}
+
+/* ================= 05. SỐ SLIDE, BẢNG PHÍM ================= */
+#hud{position:absolute;right:var(--safe);top:calc(var(--u)*48);z-index:12;font:600 max(12px,calc(var(--u)*22))/1 var(--f);letter-spacing:.14em;color:var(--ink);opacity:.6;pointer-events:none;font-variant-numeric:tabular-nums}
+#help,#overview{position:absolute;inset:0;z-index:60;display:none;overflow:auto;background:rgba(4,6,16,.96);color:#fff;padding:calc(var(--u)*96) var(--safe)}
+#help.on,#overview.on{display:block}
+#help h2,#overview h2{font:800 calc(var(--u)*56)/1.1 var(--f);letter-spacing:-.03em;margin-bottom:calc(var(--u)*40)}
+#help dl{display:grid;grid-template-columns:calc(var(--u)*300) 1fr;gap:calc(var(--u)*14) calc(var(--u)*28);font:400 max(13px,calc(var(--u)*29))/1.4 var(--f)}
+#help dt{font-weight:700;color:var(--acc)}
+#overview .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:calc(var(--u)*20)}
+#overview button{all:unset;cursor:pointer;padding:calc(var(--u)*22) calc(var(--u)*26);border-radius:calc(var(--u)*14);border:1px solid rgba(255,255,255,.25);font:500 max(13px,calc(var(--u)*26))/1.3 var(--f);color:#fff}
+#overview button:hover,#overview button:focus-visible,#overview button.cur{background:rgba(255,255,255,.12);border-color:var(--acc)}
+#overview button b{display:block;color:var(--acc);font-size:max(11px,calc(var(--u)*20));letter-spacing:.18em;margin-bottom:calc(var(--u)*8)}
+#notebar{position:fixed;left:0;right:0;bottom:0;max-height:34vh;overflow:auto;padding:16px 28px;background:rgba(8,10,22,.94);color:#eef0f7;font:400 18px/1.55 var(--f);display:none;z-index:900}
+#notebar.on{display:block}
+#devbadge{display:none;position:fixed;left:16px;top:16px;z-index:950;padding:12px 18px;border-radius:10px;background:#ffcf40;color:#201800;font:600 16px/1.4 var(--f);max-width:70vw}
+body.dev #devbadge{display:block}
+
+/* ================= 06. TƯƠNG PHẢN CAO (C) ================= */
+body.hc .slide{--ink:#FFFFFF;--mute:#FFFFFF;--acc:#FFE680;--line:rgba(255,255,255,.7)}
+body.hc .lb{font-size:max(16px,calc(var(--u)*34));font-weight:700;background:#000;padding:2px 10px;border-radius:8px;text-shadow:none}
+body.hc #hud{opacity:1}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="gl"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="hud" aria-hidden="true"></div>
+
+  <div id="slides">
+
+<!-- ================= S01. MỞ ĐẦU ================= -->
+<section class="slide s-intro" data-id="S01" data-hook="intro" data-title="Mở đầu" data-trans="light" data-budget="35" data-scene="earth" data-cam="earthNear">
+  <div class="box">
+    <div class="title rv" data-out="1">
+      <h1><span class="rv" style="--d:.9s">Hệ địa tâm</span><span class="rv l2" style="--d:1.2s">và hệ nhật tâm</span></h1>
+      <div class="sub rv" style="--d:2s">Vật lí 10 · Kết nối tri thức</div>
+    </div>
+    <div class="ask rv" data-step="1">Ai tin <em>Mặt Trời</em><br>đang quay quanh<br>chúng ta?</div>
+    <div class="hands rv" data-step="2">
+      <span class="t-3">Giơ tay nếu có</span>
+      <svg class="hand-ico" viewBox="0 0 48 48" aria-hidden="true"><path d="M15 27V12a3 3 0 0 1 6 0v11V8a3 3 0 0 1 6 0v15V10a3 3 0 0 1 6 0v14V15a3 3 0 0 1 6 0v15c0 8-5 14-13 14-6 0-9-3-12-8l-6-9c-2-4 3-6 5-3z"/></svg>
+      <input id="handCount" type="text" inputmode="numeric" maxlength="3" aria-label="Số bạn giơ tay" autocomplete="off" data-nonav>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S02. MẮT THẤY ================= -->
+<section class="slide s-eyes" data-id="S02" data-hook="eyes" data-title="Mắt thấy gì" data-trans="push" data-budget="35" data-cam="sky" data-scrim="bottom">
+  <div class="chapter kick rv">Chương I · Mở đầu</div>
+  <div class="pane l" data-nonav>
+    <svg viewBox="0 0 820 640" preserveAspectRatio="none" aria-label="Mặt Trời mọc ở phía đông, lặn ở phía tây">
+      <defs>
+        <radialGradient id="sunG"><stop offset="0" stop-color="#FFF6D8"/><stop offset=".35" stop-color="#FFE3A3"/><stop offset="1" stop-color="#FFB45E" stop-opacity="0"/></radialGradient>
+        <linearGradient id="skyG" x1="0" y1="0" x2="0" y2="1"><stop id="skyTop" offset="0" stop-color="#1b2a63"/><stop id="skyBot" offset="1" stop-color="#d98c55"/></linearGradient>
+      </defs>
+      <rect width="820" height="470" fill="url(#skyG)"/>
+      <path d="M80 470 A330 350 0 0 1 740 470" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width="3" stroke-dasharray="4 14"/>
+      <g id="sunDot"><circle r="86" fill="url(#sunG)"/><circle r="34" fill="#FFF1C4"/></g>
+      <ellipse id="shadow" cx="410" cy="504" rx="60" ry="9" fill="#000" opacity=".45"/>
+      <path d="M0 468 Q200 440 410 468 T820 462 V640 H0 Z" fill="#101a2c"/>
+      <g transform="translate(410 500)" fill="#05080f"><rect x="-7" y="-92" width="14" height="92"/><circle cy="-112" r="46"/></g>
+      <g fill="#fff" font-size="30" font-weight="700" font-family="Inter"><text x="36" y="516">Đông</text><text x="706" y="516">Tây</text></g>
+    </svg>
+    <div class="tag">Đứng trên mặt đất</div>
+    <div class="slider-row"><span>Giờ</span><input id="timeSlider" type="range" min="6" max="18" step="0.1" value="6" aria-label="Thời gian trong ngày"><span id="timeOut">06:00</span></div>
+  </div>
+  <div class="pane r">
+    <svg id="carView" viewBox="0 0 820 640" preserveAspectRatio="none" aria-label="Nhìn qua cửa sổ xe: cây trôi về phía sau">
+      <rect width="820" height="640" fill="#7f9fc8"/>
+      <g class="road" style="--t:40s" id="hills" fill="#4d6791"></g>
+      <rect y="430" width="820" height="210" fill="#2b4136"/>
+      <g class="road" style="--t:4.5s" id="trees"></g>
+      <rect y="520" width="820" height="70" fill="#343a48"/>
+      <!-- khung cửa sổ xe -->
+      <path fill="#070a12" fill-rule="evenodd" d="M0 0H820V640H0Z M70 90 Q90 70 130 70 H700 Q750 74 762 130 L792 520 Q792 556 750 556 H62 Q26 556 30 520 Z"/>
+      <path fill="none" stroke="#3a4566" stroke-width="6" d="M70 90 Q90 70 130 70 H700 Q750 74 762 130 L792 520 Q792 556 750 556 H62 Q26 556 30 520 Z"/>
+    </svg>
+    <div class="tag">Ngồi trong xe</div>
+  </div>
+  <div class="cap l rv" style="--d:.6s">Ta thấy Mặt Trời đi từ đông sang tây.</div>
+  <div class="cap rv" style="--d:.6s">Xe chạy, cây đứng yên. Nhưng ta thấy cây chạy lùi.</div>
+  <div class="see t-3 rv" data-step="1">Chuyển động ta thấy có thể là ảo giác</div>
+  <div class="real t-2 rv" data-step="2">Vậy Mặt Trời có thật sự quay quanh ta?</div>
+</section>
+
+<!-- ================= S03. PTOLEMY ================= -->
+<section class="slide s-ptolemy" data-id="S03" data-hook="ptolemy" data-title="Hệ địa tâm" data-trans="fade" data-budget="45" data-scene="ptolemy" data-cam="ptolemy">
+  <div class="dragzone" data-nonav data-orbit aria-label="Mô hình 3D"></div>
+  <div class="chapter kick rv">Chương II · Hệ địa tâm</div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Hệ địa tâm</div>
+    <div class="subs">
+      <div class="sub rv" data-out="1" style="--d:.5s">Trái Đất đứng yên ở giữa, mọi thứ quay quanh nó</div>
+      <div class="sub rv" data-step="1" data-out="2">Ptolemy · khoảng 100 – 170</div>
+      <div class="sub rv" data-step="2">Được chấp nhận hơn 1000 năm</div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ================= S04. COPERNIC ĐỔI TRUNG TÂM: cùng cảnh với S03, bước 1 = biến hình sang nhật tâm (Hình 5.14) ================= -->
+<section class="slide s-shift" data-id="S04" data-hook="shift" data-title="Copernic đổi trung tâm" data-trans="fade" data-budget="25" data-scene="shift" data-cam="shift">
+  <div class="chapter kick rv">Chương III · Hệ nhật tâm</div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Đổi trung tâm</div>
+    <div class="sub rv" data-step="1" style="--d:3.3s">Copernic · 1473 – 1543 · Commentariolus</div>
+  </div>
+</section>
+
+<!-- ================= S05. HỆ NHẬT TÂM, SÁU Ý (Hình 5.14): nhật tâm có sẵn từ S04; mỗi bước làm nổi một phần của mô hình ================= -->
+<section class="slide s-helio" data-id="S05" data-hook="helio" data-title="Hệ nhật tâm sáu ý" data-trans="fade" data-budget="90" data-scene="helio" data-cam="helio" data-scrim="bottom">
+  <div class="chapter kick rv">Chương III · Hệ nhật tâm</div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Hệ nhật tâm</div>
+    <div class="subs">
+      <div class="sub pt rv" data-step="1" data-out="2">Mặt Trời nằm yên ở trung tâm vũ trụ</div>
+      <div class="sub pt rv" data-step="2" data-out="3">Các hành tinh chuyển động quanh Mặt Trời, quỹ đạo tròn, cùng chiều</div>
+      <div class="sub pt rv" data-step="3" data-out="4">Trái Đất quay quanh trục trong khi chuyển động quanh Mặt Trời</div>
+      <div class="sub pt rv" data-step="4" data-out="5">Mặt Trăng chuyển động trên quỹ đạo tròn quanh Trái Đất</div>
+      <div class="sub pt rv" data-step="5" data-out="6">Thứ tự từ Mặt Trời: Thủy, Kim, Trái Đất, Hỏa, Mộc, Thổ</div>
+      <div class="sub pt rv" data-step="6">Các sao ở rất xa và cố định trên thiên cầu</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S06. GALILEI VÀ KÍNH THIÊN VĂN: Mộc tinh + bốn vệ tinh qua ống kính tròn (canvas 2D tự vẽ) ================= -->
+<section class="slide s-scope" data-id="S06" data-hook="scope" data-title="Galilei và kính thiên văn" data-trans="iris" data-budget="45" data-scene="none" data-cam="sky" data-scrim="bottom">
+  <div class="chapter kick rv">Chương IV · Galilei</div>
+  <div class="scope rv"><canvas id="scopeCv" aria-label="Mộc tinh và bốn vệ tinh nhìn qua kính thiên văn"></canvas></div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Galilei và kính thiên văn</div>
+    <div class="subs">
+      <div class="sub rv" data-out="1" style="--d:.5s">Kính thiên văn giúp quan sát tốt hơn chuyển động của các hành tinh</div>
+      <div class="sub rv" data-step="1" data-out="2">Galilei · 1610</div>
+      <div class="sub rv" data-step="2" data-out="3">Mộc tinh có vệ tinh quay quanh nó</div>
+      <div class="sub rv" data-step="3">Không phải mọi thứ đều quay quanh Trái Đất</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S07. HAI MÔ HÌNH (Câu hỏi 1 cuối mục): hai sơ đồ 2D nhìn từ trên xuống, dùng dữ liệu Layout ================= -->
+<section class="slide s-models" data-id="S07" data-hook="models" data-title="Hai mô hình" data-trans="fade" data-budget="45" data-scene="none" data-cam="sky" data-scrim="bottom">
+  <div class="dim rv"></div>
+  <div class="chapter kick rv">Chương V · So sánh</div>
+  <div class="mdl l rv"><canvas id="modelsL" aria-label="Hệ địa tâm nhìn từ trên xuống"></canvas></div>
+  <div class="mdl r rv"><canvas id="modelsR" aria-label="Hệ nhật tâm nhìn từ trên xuống"></canvas></div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Hai mô hình</div>
+    <div class="subs">
+      <div class="sub rv" data-out="1" style="--d:.5s">So sánh chuyển động và vị trí các hành tinh</div>
+      <div class="sub rv" data-step="1" data-out="2">Trung tâm: Trái Đất | Mặt Trời</div>
+      <div class="sub rv" data-step="2" data-out="3">Trái Đất: đứng yên | tự quay và quay quanh Mặt Trời</div>
+      <div class="sub rv" data-step="3">Giống nhau: Mặt Trăng quay quanh Trái Đất</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S08. COPERNIC CHƯA PHẢI ĐIỂM CUỐI (Câu hỏi 2 cuối mục): mỗi bước một sơ đồ 2D động ở bên phải ================= -->
+<section class="slide s-limits" data-id="S08" data-hook="limits" data-title="Copernic chưa phải điểm cuối" data-trans="fade" data-budget="90" data-scene="none" data-cam="sky" data-scrim="bottom">
+  <div class="chapter kick rv">Chương V · Hạn chế</div>
+  <div class="lim rv"><canvas id="limCv" aria-label="Sơ đồ minh họa các hạn chế của mô hình nhật tâm"></canvas></div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Copernic chưa phải điểm cuối</div>
+    <div class="subs">
+      <div class="sub rv" data-out="1" style="--d:.5s">Mô hình nhật tâm của Copernic còn những hạn chế</div>
+      <div class="sub rv" data-step="1" data-out="2">Quỹ đạo là elip, không phải đường tròn · Kepler 1609</div>
+      <div class="sub rv" data-step="2" data-out="3">Mặt Trời cũng chuyển động quanh tâm Ngân Hà · khoảng 230 triệu năm một vòng</div>
+      <div class="sub rv" data-step="3" data-out="4">Sao thật sự chuyển động, chỉ là ở quá xa</div>
+      <div class="sub rv" data-step="4">Thị sai: bằng chứng muộn cho nhật tâm · 1838</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S09. MẶT TRỜI TRONG NGÂN HÀ (CHỖ GIỮ CHỖ: giữ số thứ tự và bộ đếm; nội dung dựng ở pha sau) =================
+     Thứ tự trong tệp = thứ tự trình chiếu: S01…S09, S10, rồi slide ẩn. -->
+<section class="slide s-galaxy" data-id="S09" data-hook="galaxy" data-title="Mặt Trời trong Ngân Hà" data-trans="fade" data-budget="35" data-scene="galaxy" data-cam="galaxy" data-scrim="bottom">
+  <div class="chapter kick rv">Chương V · Mở rộng</div>
+  <div class="lower">
+    <div class="t-2 rv" style="--d:.3s">Mặt Trời trong Ngân Hà</div>
+    <div class="subs">
+      <div class="sub rv" data-out="1" style="--d:.5s">Mặt Trời không phải trung tâm của vũ trụ</div>
+      <div class="sub rv" data-step="1">Cả hệ Mặt Trời quay quanh tâm Ngân Hà, khoảng 230 triệu năm một vòng</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= S10. KẾT: Trái Đất nhỏ và xa, bình minh; lần nổ sáng thứ hai ở bước 1; bước 4 = tắt dần về đen (không tự kết thúc) ================= -->
+<section class="slide s-end" data-id="S10" data-hook="end" data-title="Kết" data-trans="fade" data-budget="35" data-scene="none" data-cam="sky" data-scrim="bottom">
+  <canvas id="endCv" class="bgvid" aria-hidden="true"></canvas>
+  <div class="chapter kick rv">Chương VI · Kết</div>
+  <div class="lower">
+    <div class="subs">
+      <div class="t-2 rv" data-step="1" data-out="2">Mặt Trời không đi quanh ta. Ta đang quay.</div>
+      <div class="t-2 rv" data-step="2" data-out="3">Khoa học: quan sát, kiểm chứng, dám đặt câu hỏi</div>
+      <div class="t-2 rv" data-step="3">Em xin cảm ơn thầy cô và các bạn đã lắng nghe</div>
+    </div>
+    <div class="sub rv" id="endHands" data-step="2" data-out="3" hidden></div>
+  </div>
+  <span data-step="4"></span>
+</section>
+
+<!-- ================= SLIDE ẨN: chỉ mở từ danh sách (phím O), không tính giờ, không đánh số ================= -->
+<section class="slide s-sources" data-hidden data-title="Nguồn tham khảo" data-cam="sky" data-nebula="#060A1C,#12224A,#1A1A3A" data-accent="#E8C77A">
+  <div class="box">
+    <div class="t-2 rv">Nguồn tham khảo</div>
+    <div id="srcList" class="rv" style="--d:.2s" data-nonav></div>
+  </div>
+</section>
+
+  </div>
+
+  <div id="flash"></div>
+  <canvas id="fx"></canvas>
+
+  <div id="help"><h2>Phím tắt</h2><dl>
+    <dt>→ ↓ Space Enter</dt><dd>Hiện ý kế tiếp hoặc sang slide sau</dd>
+    <dt>← ↑ Backspace</dt><dd>Lùi một ý hoặc về slide trước</dd>
+    <dt>Home / End</dt><dd>Về slide đầu / slide cuối</dd>
+    <dt>O</dt><dd>Danh sách slide</dd>
+    <dt>P / N</dt><dd>Cửa sổ người dẫn / ghi chú trên màn hình</dd>
+    <dt>E</dt><dd>Nhập số bạn giơ tay ở slide 1 (Enter để xong)</dd>
+    <dt>C</dt><dd>Tương phản cao (phòng sáng) · <span id="stHc">Đang tắt</span></dd>
+    <dt>L</dt><dd>Giảm hiệu ứng · <span id="stLow">Đang tắt</span></dd>
+    <dt>F</dt><dd>Toàn màn hình</dd>
+    <dt>G</dt><dd>Hiện hoặc ẩn tên hành tinh</dd>
+    <dt>D</dt><dd>Hiện thông báo thiếu tư liệu</dd>
+    <dt>R</dt><dd>Đặt lại đồng hồ</dd>
+  </dl></div>
+  <div id="overview"><h2>Danh sách slide</h2><div class="grid" id="ovGrid"></div></div>
+</div>
+<div id="devbadge"></div>
+<div id="notebar"></div>
+<div id="blackout" aria-hidden="true"></div>
+<div id="endFade" aria-hidden="true"></div>
+
+<script src="assets/vendor/three.min.js"></script>
+<script>
+'use strict';
+/* ================= A. CẤU HÌNH + GHI CHÚ ================= */
+const CONFIG = {
+  lowFx:false,
+  transitionMs:1100,
+  camMs:1700,
+  maxPixelRatio:{normal:1.5, low:1}
+};
+/* Bảng màu cả bài: 3 màu tinh vân + màu nhấn. Nguồn duy nhất, gán vào data-nebula / data-accent của từng slide */
+/* Màu theo NỘI DUNG slide (S04–S10 mang bảng màu của slide cũ cùng nội dung) */
+const PALETTE = {
+  S01:['#070B24','#1B2A6B','#0E5A6E','#E8C77A'],
+  S02:['#060B1E','#17306B','#B5541E','#FFB26B'],
+  S03:['#090820','#2A2275','#5B2B8F','#B9A3FF'],
+  S04:['#1A0A05','#7A3A0C','#D98A1F','#FFC857'],   // Copernic đổi trung tâm
+  S05:['#1C0A04','#7A2A0A','#B4570F','#FFB347'],   // Hệ nhật tâm sáu ý
+  S06:['#02131F','#07456B','#0F7AA6','#7FD6FF'],   // Galilei và kính thiên văn
+  S07:['#060A1C','#1F3F86','#B8661F','#F5E6C8'],   // So sánh hai mô hình
+  S08:['#031712','#0E5C45','#4B2A8F','#7CFFC4'],   // Hạn chế của mô hình nhật tâm
+  S09:['#0E0623','#4A1470','#A02A8A','#FF9BE0'],   // Mặt Trời trong Ngân Hà
+  S10:['#050A1E','#0F2150','#2F5FC0','#9CC4FF']    // Kết
+};
+/* Kế hoạch 10 slide: số thứ tự, tên, quỹ thời gian (giây). Nguồn duy nhất cho bộ đếm "xx / 10" và ngưỡng giờ của cửa sổ người dẫn.
+   Slide chưa dựng vẫn nằm trong kế hoạch; data-budget trên slide đã dựng phải trùng (có kiểm tra khi tải trang). */
+const PLAN = [
+  ['S01','Mở đầu',35], ['S02','Mắt thấy gì',35], ['S03','Hệ địa tâm',45], ['S04','Copernic đổi trung tâm',25], ['S05','Hệ nhật tâm sáu ý',90],
+  ['S06','Galilei và kính thiên văn',45], ['S07','Hai mô hình',45], ['S08','Copernic chưa phải điểm cuối',90],
+  ['S09','Mặt Trời trong Ngân Hà',35], ['S10','Kết',35]
+];
+const TOTAL = PLAN.length;                                   // 10
+const BUDGET_SUM = PLAN.reduce((a,p) => a+p[2], 0);          // 480 s
+const planDue = num => PLAN.filter(p => +p[0].slice(1) <= num).reduce((a,p) => a+p[2], 0);
+/* Nguồn gốc nội dung: KHÔNG hiện trên sân khấu. Chỉ thấy ở cửa sổ người dẫn (P) và slide ẩn "Nguồn tham khảo".
+   type: 'SGK' | 'NGOÀI SGK'; thêm S04–S10 theo cùng cấu trúc khi dựng các slide đó. */
+const TEXTBOOK = 'Vật lí 10 – Kết nối tri thức với cuộc sống, mục V. Hệ nhật tâm của Copernic';
+const PROVENANCE = {
+  S01:{type:'SGK', note:'Mở bài. Trái Đất là hình dựng bằng mã, không phải ảnh thật.', sources:[]},
+  S02:{type:'SGK', note:'Dẫn nhập. Hai hình minh họa, không theo tỉ lệ.', sources:[]},
+  S03:{type:'SGK', note:'Theo Hình 5.13. Chỉ thứ tự quỹ đạo theo hình; kích thước, khoảng cách, tốc độ không theo tỉ lệ. Bề mặt hành tinh dựng bằng mã.', sources:[]},
+  S04:{type:'SGK', note:'Hình 5.14. Kích thước, khoảng cách, tốc độ không theo tỉ lệ.', sources:[]},
+  S05:{type:'SGK', note:'Sáu ý của mục V, theo Hình 5.14 (Mặt Trời nằm yên ở trung tâm vũ trụ là lời SGK; bản hiện đại sửa ở S08 và S09). Mỗi ý làm nổi một phần: ý 1 Mặt Trời, ý 2 các quỹ đạo, ý 3 trục quay Trái Đất, ý 4 quỹ đạo Mặt Trăng, ý 5 thứ tự quỹ đạo và tên, ý 6 vòng thiên cầu (vẽ minh họa) và nền sao đứng yên. Kích thước, khoảng cách, tốc độ không theo tỉ lệ.', sources:[]},
+  S06:{type:'NGOÀI SGK', note:'SGK chỉ nêu kính thiên văn giúp khẳng định mô hình nhật tâm; vệ tinh Mộc tinh là mở rộng. Kính xuất hiện ở Hà Lan năm 1608, Galilei cải tiến năm 1609 và dùng cho thiên văn; KHÔNG nói Galilei phát minh kính. Hình vẽ dựng bằng mã: bốn vệ tinh quay theo tỉ lệ chu kỳ thật (Io 1,77 ngày : Europa 3,55 : Ganymede 7,15 : Callisto 16,7), thời gian bị nén; khoảng cách quỹ đạo nén cho vừa khung, vệ tinh vẽ to hơn thật, nhìn gần cạnh. VERIFY chu kỳ với NASA (chưa tra lại). Ý để nói: vệ tinh quay quanh Mộc tinh cho thấy không phải mọi thứ đều quay quanh Trái Đất; một mình điều này chưa loại được mô hình Tycho.', sources:[
+    'Britannica, “Galileo Galilei: Telescopic discoveries”: britannica.com/biography/Galileo-Galilei/Telescopic-discoveries',
+    'Rice University, The Galileo Project, “Telescope”: galileo.library.rice.edu/sci/instruments/telescope.html']},
+  S07:{type:'SGK', note:'Câu hỏi 1 cuối mục; Hình 5.13 và 5.14. Không theo tỉ lệ.', sources:[]},
+  S08:{type:'NGOÀI SGK', note:'Câu hỏi 2 cuối mục (hạn chế của mô hình Copernic). Sơ đồ tự dựng, không theo tỉ lệ. (1) Kepler 1609: quỹ đạo elip, Mặt Trời ở một tiêu điểm, hành tinh nhanh hơn khi gần Mặt Trời; độ lệch tâm vẽ PHÓNG ĐẠI (thật nhỏ). (2) Mặt Trời quay quanh tâm Ngân Hà khoảng 230 triệu năm một vòng (NASA); hình xoắn chỉ là biểu tượng. (3) Sao thật sự chuyển động (chuyển động riêng) nhưng ở rất xa nên khó thấy, và không cùng một khoảng cách: sao gần trôi nhiều hơn. KHÔNG nhầm với thị sai. (4) Thị sai: Bessel 1838, sao 61 Cygni; là dịch chuyển BIỂU KIẾN do Trái Đất đổi vị trí trên quỹ đạo, là bằng chứng muộn ủng hộ nhật tâm, không phải sao chuyển động; độ lớn vẽ PHÓNG ĐẠI rất nhiều.', sources:[
+    'Britannica, “Johannes Kepler: Astronomical work”: britannica.com/biography/Johannes-Kepler/Astronomical-work',
+    'NASA, “Sun facts”: science.nasa.gov/sun/facts',
+    'Britannica, “Friedrich Wilhelm Bessel”: britannica.com/biography/Friedrich-Wilhelm-Bessel',
+    'OpenStax, Astronomy 2e, “Surveying the Stars”: openstax.org/books/astronomy-2e']},
+  S10:{type:'NGOÀI SGK', note:'Slide kết, không có nội dung SGK mới. Nền dựng bằng mã Canvas: Mặt Trời chuyển động trong không gian, các hành tinh vẽ đường xoắn quanh đường đi của nó (hệ quy chiếu gắn với Ngân Hà). Độ lớn các vòng, chu kỳ và khoảng cách KHÔNG theo tỉ lệ thật (vòng lặp bị phóng đại; thực tế Mặt Trời đi nhanh hơn Trái Đất quanh nó cỡ 7 lần nên đường đi gần như thẳng hơn nhiều). Ý tưởng hình ảnh lấy từ hoạt ảnh phổ biến trên mạng (video TikTok @khongthoi_gian); không dùng lại hình gốc. Bước 1 là lần nổ sáng thứ hai (và cuối) của cả bài. Dòng "Lúc đầu có N bạn giơ tay" chỉ hiện ở bước 2 nếu đã nhập số ở S01 (phím E). Bấm thêm một lần ở bước 3 để tắt dần về đen (khoảng 3 giây); bài không tự kết thúc.', sources:[]},
+  S09:{type:'NGOÀI SGK', note:'Sơ đồ minh họa, không theo tỉ lệ; Ngân Hà thật có thanh và nhiều nhánh xoắn. Mặt Trời cách tâm khoảng 26.000 năm ánh sáng (vẽ ở khoảng một nửa bán kính) và đi một vòng quanh tâm mất khoảng 230 triệu năm. Chỉ có điểm sao và chấm Mặt Trời: không vẽ hành tinh, không vẽ vệt đuôi.', sources:[
+    'NASA, “Sun facts”: science.nasa.gov/sun/facts']}
+};
+/* Lời thoại: theo thứ tự slide, chờ kịch bản của người trình bày */
+const NOTES = [
+  'TODO: lời thoại S01',
+  'TODO: lời thoại S02',
+  'TODO: lời thoại S03'
+];
+
+/* ================= B. TIỆN ÍCH ================= */
+const $ = (s,r=document) => r.querySelector(s);
+const $$ = (s,r=document) => [...r.querySelectorAll(s)];
+const rand = (a,b) => a + Math.random()*(b-a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b,v));
+const lerp = (a,b,k) => a + (b-a)*k;
+const easeIO = p => p < .5 ? 4*p*p*p : 1 - Math.pow(-2*p+2,3)/2;
+const easeOut = p => 1 - Math.pow(1-p,3);
+const stage = $('#stage');
+let U = 1;                 // cùng giá trị với biến CSS --u
+const Missing = new Set();
+function missing(what){ Missing.add(what); $('#devbadge').textContent = 'Thiếu / lỗi: ' + [...Missing].join(' · '); }
+$('#devbadge').textContent = 'Đủ tư liệu';
+/* Lưu tạm trong phiên trình chiếu (mất khi đóng tab, tránh sót số của lần tập) */
+const Store = {
+  mem:{},
+  set(k,v){ this.mem[k] = v; try{ sessionStorage.setItem(k,v); }catch(e){} },
+  get(k){ try{ const v = sessionStorage.getItem(k); if(v !== null) return v; }catch(e){} return this.mem[k] || ''; }
+};
+
+$$('.slide[data-id]').forEach(el => { const p = PALETTE[el.dataset.id]; el.dataset.nebula = p.slice(0,3).join(','); el.dataset.accent = p[3]; });
+
+/* ================= C. VÒNG LẶP CHUNG: chỉ chạy khi còn việc, tự đo máy yếu ================= */
+const Loop = (() => {
+  const tasks = new Set(); let raf = 0, last = 0, n = 0, sum = 0, autoDone = /[?&]noauto/.test(location.search);
+  function frame(now){
+    raf = 0;
+    const dt = clamp((now-last)/1000, 0, .1); last = now;
+    if(!autoDone && !document.hidden && Intro.done && tasks.has(Space.tick)){
+      if(++n > 40) sum += dt;                 // bỏ 40 khung đầu (đang dựng texture)
+      if(n === 160){
+        if(sum/120 > .028){ autoDone = true; setLow(true); console.info('Máy chạy chậm: đã tự bật giảm hiệu ứng (phím L).'); }
+        n = 40; sum = 0;
+      }
+    }
+    tasks.forEach(fn => { if(fn(Math.min(dt,.05), now/1000) === false) tasks.delete(fn); });
+    if(tasks.size && !document.hidden) raf = requestAnimationFrame(frame);
+  }
+  function kick(){ if(!raf && tasks.size && !document.hidden){ last = performance.now(); raf = requestAnimationFrame(frame); } }
+  document.addEventListener('visibilitychange', () => { if(!document.hidden) kick(); });
+  return { add(fn){ tasks.add(fn); kick(); }, remove(fn){ tasks.delete(fn); }, manual(){ autoDone = true; }, size:() => tasks.size };
+})();
+
+/* ================= D. HIỆU ỨNG BÙNG NỔ ================= */
+/* Dùng cho các slide chuyển cảnh (từ S04): burst / shock / rays / flash */
+const Fx = (() => {
+  const cv = $('#fx'), ctx = cv.getContext('2d'), fl = $('#flash'); let items = [];
+  function size(){ cv.width = innerWidth; cv.height = innerHeight; }   // toạ độ = pixel màn hình
+  function tick(dt){
+    ctx.clearRect(0,0,cv.width,cv.height);
+    items = items.filter(o => (o.age += dt) < o.life);
+    items.forEach(o => { const p = o.age/o.life; ctx.globalAlpha = (1-p)*.85; o.draw(ctx, p, dt); });
+    ctx.globalAlpha = 1;
+    return items.length > 0;
+  }
+  const add = o => { items.push(Object.assign({age:0}, o)); Loop.add(tick); };
+  return {
+    size,
+    burst(x,y,{n=90,color='#EBD7A4'}={}){
+      for(let i=0;i<Math.min(n, CONFIG.lowFx?40:120);i++){ const a = rand(0,6.283), v = rand(150,800), s = rand(2,5);
+        add({life:rand(.8,1.6), draw(c,p){ const d = v*U*easeOut(p); c.fillStyle = color; c.beginPath(); c.arc(x+Math.cos(a)*d, y+Math.sin(a)*d, s, 0, 6.283); c.fill(); }}); }
+    },
+    shock(x,y,{color='#EBD7A4',max=820}={}){ add({life:1.3, draw(c,p){ c.strokeStyle = color; c.lineWidth = 7*(1-p)+1; c.beginPath(); c.arc(x,y,(20+max*easeOut(p))*U,0,6.283); c.stroke(); }}); },
+    rays(x,y,{color='#FFE9B0'}={}){ const n = CONFIG.lowFx?12:24; add({life:1.6, draw(c,p){ c.strokeStyle = color; c.lineWidth = 3; const e = easeOut(p)*U; for(let i=0;i<n;i++){ const a = i*6.283/n; c.beginPath(); c.moveTo(x+Math.cos(a)*240*e, y+Math.sin(a)*240*e); c.lineTo(x+Math.cos(a)*900*e, y+Math.sin(a)*900*e); c.stroke(); } }}); },
+    flash(color='#fff', peak=.4, ms=900){ fl.style.background = color; fl.animate([{opacity:0},{opacity:peak,offset:.12},{opacity:0}], {duration:ms, easing:'ease-out'}); }
+  };
+})();
+
+/* ================= E. BỀ MẶT HÀNH TINH: vẽ bằng mã lên canvas lúc chạy, không dùng ảnh ngoài ================= */
+const Tex = (() => {
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const P = new Uint8Array(256), V = new Float32Array(256), R0 = rng(7);
+  for(let i=0;i<256;i++){ P[i] = i; V[i] = R0(); }
+  for(let i=255;i>0;i--){ const j = R0()*(i+1)|0, t = P[i]; P[i] = P[j]; P[j] = t; }
+  const H = (x,y,z) => V[P[(P[(P[x&255]+y)&255]+z)&255]];
+  function noise(x,y,z){
+    const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
+    let a = x-X, b = y-Y, c = z-Z; a = a*a*(3-2*a); b = b*b*(3-2*b); c = c*c*(3-2*c);
+    const x00 = H(X,Y,Z)+(H(X+1,Y,Z)-H(X,Y,Z))*a,       x10 = H(X,Y+1,Z)+(H(X+1,Y+1,Z)-H(X,Y+1,Z))*a;
+    const x01 = H(X,Y,Z+1)+(H(X+1,Y,Z+1)-H(X,Y,Z+1))*a, x11 = H(X,Y+1,Z+1)+(H(X+1,Y+1,Z+1)-H(X,Y+1,Z+1))*a;
+    const y0 = x00+(x10-x00)*b;
+    return y0 + (x01+(x11-x01)*b - y0)*c;
+  }
+  function fbm(x,y,z,oct){ let s = 0, a = .5, w = 0; for(let i=0;i<oct;i++){ s += a*noise(x,y,z); w += a; x = x*2.03+11.7; y = y*2.03+3.1; z = z*2.03+7.9; a *= .5; } return s/w; }
+  const sm = (a,b,v) => { const t = Math.min(1, Math.max(0, (v-a)/(b-a))); return t*t*(3-2*t); };
+  const mix = (o,c,k) => { o[0] += (c[0]-o[0])*k; o[1] += (c[1]-o[1])*k; o[2] += (c[2]-o[2])*k; return o; };
+
+  /* duyệt mọi điểm ảnh; (x,y,z) là hướng trên mặt cầu, khớp UV của SphereGeometry */
+  function each(w,h,fn){
+    const C = new Float32Array(w), S = new Float32Array(w);
+    for(let i=0;i<w;i++){ const ph = (i+.5)/w*Math.PI*2; C[i] = Math.cos(ph); S[i] = Math.sin(ph); }
+    for(let j=0;j<h;j++){ const th = (j+.5)/h*Math.PI, y = Math.cos(th), s = Math.sin(th);
+      for(let i=0;i<w;i++) fn(-C[i]*s, y, S[i]*s, j*w+i, (i+.5)/w); }
+  }
+  function canvas(w,h,rgb,gray){
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'), img = x.createImageData(w,h), d = img.data;
+    for(let i=0;i<w*h;i++){ const k = i*4;
+      if(gray){ d[k] = d[k+1] = d[k+2] = rgb[i]*255; } else { d[k] = rgb[i*3]; d[k+1] = rgb[i*3+1]; d[k+2] = rgb[i*3+2]; }
+      d[k+3] = 255; }
+    x.putImageData(img,0,0); return c;
+  }
+  /* miệng hố va chạm; rays = có tia sáng toả ra */
+  function craters(w,h,col,hgt,rand,count,rMin,rMax,rays){
+    for(let n=0;n<count;n++){
+      const lat = Math.asin(rand()*1.8-.9), lon = rand()*Math.PI*2, r = rMin + (rMax-rMin)*Math.pow(rand(), rays ? 1 : 3);
+      const reach = r*(rays ? 6 : 1.4), cl = Math.cos(lat), sl = Math.sin(lat), depth = .10 + .16*Math.min(1, r/.08);
+      const j0 = Math.max(0, Math.floor((.5-(lat+reach)/Math.PI)*h)), j1 = Math.min(h-1, Math.ceil((.5-(lat-reach)/Math.PI)*h));
+      for(let j=j0;j<=j1;j++){
+        const la = (.5-(j+.5)/h)*Math.PI, c = Math.cos(la), s = Math.sin(la);
+        const half = Math.min(w/2, Math.ceil(reach/Math.max(.12,c)/(Math.PI*2)*w)), ic = Math.round(lon/(Math.PI*2)*w);
+        for(let di=-half;di<=half;di++){
+          const i = ((ic+di)%w+w)%w, dl = (i+.5)/w*Math.PI*2 - lon;
+          const ang = Math.acos(Math.min(1, s*sl + c*cl*Math.cos(dl))), d = ang/r, k = j*w+i;
+          if(d < 1.35){
+            const bowl = d < 1 ? -(1-d*d)*depth : 0, rim = Math.exp(-(d-1)*(d-1)*28)*depth*.7;
+            if(hgt) hgt[k] += bowl + rim;
+            const shade = 1 + bowl*.55 + rim*.9;
+            col[k*3] *= shade; col[k*3+1] *= shade; col[k*3+2] *= shade;
+          }
+          if(rays && d > .8 && d < 6){
+            const az = Math.atan2(Math.cos(la)*Math.sin(dl), cl*s - sl*c*Math.cos(dl));
+            const streak = sm(.56, .78, noise(Math.cos(az)*7+n, Math.sin(az)*7, 3.3)), a = (d < 1.6 ? .35 : streak*.55)*(1-d/6);
+            col[k*3] += (232-col[k*3])*a; col[k*3+1] += (228-col[k*3+1])*a; col[k*3+2] += (220-col[k*3+2])*a;
+          }
+        }
+      }
+    }
+  }
+  const store = (col,i,o) => { col[i*3] = o[0]; col[i*3+1] = o[1]; col[i*3+2] = o[2]; };
+
+  const body = {
+    earth(w,h,oct){
+      const col = new Float32Array(w*h*3), data = new Float32Array(w*h*3), o = [0,0,0];
+      each(w,h,(x,y,z,i) => {
+        const wp = fbm(x*3.1,y*3.1,z*3.1,3)*.9, c = fbm(x*1.7+wp, y*1.7+wp, z*1.7+wp, oct);
+        const land = sm(.538,.552,c), shelf = sm(.42,.545,c);
+        o[0] = 5+9*shelf; o[1] = 24+48*shelf; o[2] = 62+58*shelf;
+        if(land > 0){
+          const g = [38,86,42]; mix(g,[166,140,88], sm(.46,.62,fbm(x*4+7,y*4,z*4,oct-2))); mix(g,[104,80,54], sm(.60,.70,c));
+          mix(o,g,land);
+        }
+        const ice = sm(.935,.962, Math.abs(y) + (fbm(x*9,y*9,z*9,3)-.5)*.10); mix(o,[232,238,246],ice);
+        store(col,i,o);
+        const q = fbm(x*4,y*4,z*4,3)*2;
+        data[i*3] = 255*(1-Math.max(land,ice));                                  // R: mặt nước
+        data[i*3+1] = (land > .9 && Math.abs(y) < .85 && H(i%w, i/w|0, 5) > .80) ? 255*sm(.55,.72,fbm(x*8,y*8,z*8,3)) : 0;   // G: đèn đô thị
+        data[i*3+2] = 255*sm(.50,.74, fbm(x*2.6+q, y*5.2+q, z*2.6+q, oct));      // B: mây
+      });
+      return {color:canvas(w,h,col), data:canvas(w,h,data)};
+    },
+    moon(w,h,oct){
+      const col = new Float32Array(w*h*3), hgt = new Float32Array(w*h).fill(.5), rand = rng(11), o = [0,0,0];
+      each(w,h,(x,y,z,i) => {
+        const f = fbm(x*6,y*6,z*6,oct), v = 150 + 62*f; o[0] = v; o[1] = v; o[2] = v-3;
+        const mare = sm(.565,.625, fbm(x*1.7+4,y*1.7,z*1.7,oct-1) + .07*z);
+        const m2 = mare*sm(.92,.62,Math.abs(y)); mix(o,[94,96,104], m2*.85); store(col,i,o); hgt[i] += (f-.5)*.18 - m2*.05;
+      });
+      craters(w,h,col,hgt,rand,300,.012,.09,false); craters(w,h,col,hgt,rand,4,.03,.05,true);
+      return {color:canvas(w,h,col), bump:canvas(w,h,hgt,true)};
+    },
+    mercury(w,h,oct){
+      const col = new Float32Array(w*h*3), hgt = new Float32Array(w*h).fill(.5), rand = rng(23);
+      each(w,h,(x,y,z,i) => {
+        const f = fbm(x*3.5,y*3.5,z*3.5,oct), k = .68 + .64*f;
+        col[i*3] = 140*k; col[i*3+1] = 131*k; col[i*3+2] = 121*k; hgt[i] += (f-.5)*.2;
+      });
+      craters(w,h,col,hgt,rand,480,.012,.11,false); craters(w,h,col,hgt,rand,6,.025,.05,true);
+      return {color:canvas(w,h,col), bump:canvas(w,h,hgt,true)};
+    },
+    venus(w,h,oct){
+      const col = new Float32Array(w*h*3), o = [0,0,0];
+      each(w,h,(x,y,z,i) => {
+        const q = fbm(x*2.2,y*2.2,z*2.2,oct), s = fbm(x*1.6+q*2.4, y*5.5+q*1.6, z*1.6+q*2.4, oct);
+        const band = .5+.5*Math.sin((y + (s-.5)*.55)*12 + q*3);
+        o[0] = 227; o[1] = 201; o[2] = 138;
+        mix(o,[246,230,184], sm(.55,.95,band)); mix(o,[196,160,98], sm(.55,.80,s)*.75);
+        store(col,i,o);
+      });
+      return {color:canvas(w,h,col)};
+    },
+    mars(w,h,oct){
+      const col = new Float32Array(w*h*3), hgt = new Float32Array(w*h).fill(.5), rand = rng(31), o = [0,0,0];
+      each(w,h,(x,y,z,i,u) => {
+        const f = fbm(x*5,y*5,z*5,oct), k = .86 + .28*f; o[0] = 193*k; o[1] = 76*k; o[2] = 24*k;
+        mix(o,[214,126,68], sm(.52,.66,fbm(x*2.4+9,y*2.4,z*2.4,oct-1))*.7);
+        mix(o,[96,46,32], sm(.53,.62,fbm(x*1.8,y*1.8+5,z*1.8,oct))*.85);          // vùng núi lửa sẫm
+        const du = u - .25;                                                       // hẻm núi dài (hướng về camera)
+        if(Math.abs(du) < .13){
+          const lat = Math.asin(y), path = -.15 + (fbm(x*9,y*9,z*9,3)-.5)*.16 + du*.25, taper = 1 - Math.pow(Math.abs(du)/.13, 3);
+          const cut = Math.exp(-Math.pow((lat-path)/(.022*taper+.002), 2))*taper;
+          mix(o,[70,26,18], cut*.92); hgt[i] -= cut*.28;
+        }
+        const cap = Math.max(sm(.952,.966, y+(f-.5)*.05), sm(.978,.988, -y+(f-.5)*.03)); mix(o,[244,238,232],cap);
+        store(col,i,o); hgt[i] += (f-.5)*.22;
+      });
+      craters(w,h,col,hgt,rand,90,.01,.06,false);
+      return {color:canvas(w,h,col), bump:canvas(w,h,hgt,true)};
+    },
+    jupiter(w,h,oct){
+      /* [vĩ độ (độ), màu] từ nam lên bắc: đới sáng và đai sẫm xen kẽ */
+      const B = [[-90,[128,110,100]],[-62,[150,128,110]],[-50,[206,186,158]],[-40,[160,118,88]],[-32,[232,218,190]],[-21,[214,184,142]],[-15,[170,112,74]],[-8,[188,134,90]],[-5,[238,226,200]],[4,[232,214,180]],[8,[158,98,66]],[17,[176,116,78]],[21,[236,222,196]],[30,[190,150,112]],[37,[222,204,174]],[46,[156,122,98]],[62,[150,128,110]],[90,[122,106,98]]];
+      const col = new Float32Array(w*h*3), o = [0,0,0];
+      each(w,h,(x,y,z,i,u) => {
+        const turb = fbm(x*4,y*16,z*4,oct) - .5, curl = fbm(x*9+turb*3,y*20,z*9,oct-1) - .5;
+        let lat = Math.asin(y)*57.2958 + turb*7 + curl*4;
+        /* Vết Đỏ Lớn ở bán cầu NAM, khoảng 22°S */
+        const dx = ((u-.25+1.5)%1-.5)*360/14, dy = (Math.asin(y)*57.2958+22)/7.5, e = Math.sqrt(dx*dx+dy*dy);
+        if(e < 2) lat += Math.sin(Math.atan2(dy,dx)*2 + e*4)*(2-e)*2.2;
+        let k = 1; while(k < B.length-1 && B[k][0] < lat) k++;
+        const a = B[k-1], b = B[k], t = sm(.2,.8,(lat-a[0])/(b[0]-a[0]));
+        for(let c=0;c<3;c++) o[c] = a[1][c] + (b[1][c]-a[1][c])*t;
+        const grain = 1 + curl*.22; o[0] *= grain; o[1] *= grain; o[2] *= grain;
+        if(e < 1.5){
+          mix(o,[240,226,204], sm(1.5,1.15,e)*.6);
+          const swirl = .5+.5*Math.sin(e*11 - Math.atan2(dy,dx)*2);
+          mix(o,[196,92,68], sm(1.1,.82,e)); mix(o,[214,126,96], sm(1.1,.82,e)*swirl*.55);
+        }
+        store(col,i,o);
+      });
+      return {color:canvas(w,h,col)};
+    },
+    saturn(w,h,oct){
+      const col = new Float32Array(w*h*3), o = [0,0,0];
+      each(w,h,(x,y,z,i) => {
+        const t = fbm(x*3,y*14,z*3,oct) - .5, l = y + t*.05;
+        o[0] = 224; o[1] = 194; o[2] = 138;
+        mix(o,[240,218,170], sm(.2,.9,.5+.5*Math.sin(l*19))*.8); mix(o,[190,150,100], sm(.35,.95,.5+.5*Math.sin(l*33+1.7))*.55);
+        mix(o,[146,134,114], sm(.72,.96,Math.abs(y)));
+        const g = 1 + t*.12; o[0] *= g; o[1] *= g; o[2] *= g; store(col,i,o);
+      });
+      return {color:canvas(w,h,col)};
+    }
+  };
+
+  /* Vành Sao Thổ theo bán kính hành tinh: C 1,24–1,53 · B 1,53–1,95 · khe Cassini 1,95–2,03 · A 2,03–2,27 */
+  function ring(w){
+    const c = document.createElement('canvas'); c.width = w; c.height = 4;
+    const x = c.getContext('2d'), img = x.createImageData(w,4), d = img.data;
+    for(let i=0;i<w;i++){
+      const r = 1.24 + (i+.5)/w*(2.27-1.24), n = noise(r*90,1.5,2.5), m = noise(r*31,7,1);
+      let rgb, a;
+      if(r < 1.53){ rgb = [128,112,94]; a = .16 + .16*n; }
+      else if(r < 1.95){ rgb = [232,212,170]; a = .74 + .24*n; }
+      else if(r < 2.03){ rgb = [60,52,44]; a = .05; }
+      else { rgb = [204,188,156]; a = (r > 2.20 && r < 2.215) ? .10 : .52 + .22*n; }
+      a *= sm(1.24,1.27,r)*sm(2.27,2.25,r);
+      for(let j=0;j<4;j++){ const k = (j*w+i)*4, g = .86+.28*m; d[k] = rgb[0]*g; d[k+1] = rgb[1]*g; d[k+2] = rgb[2]*g; d[k+3] = a*255; }
+    }
+    x.putImageData(img,0,0); return c;
+  }
+  return { body, ring };
+})();
+
+/* ================= E2. BỐ CỤC QUỸ ĐẠO (dùng lại cho S03, S04, S05, S07) + HÌNH HỌC NGOẠI LUÂN ================= */
+const Layout = (() => {
+  const D = Math.PI/180;
+  /* a0 = vị trí ban đầu như trong Hình 5.13 / 5.14; bán kính và tốc độ KHÔNG theo tỉ lệ thật */
+  const GEO = {
+    earth:{r:0}, moon:{r:.90, a0:20, w:.20}, mercury:{r:1.55, a0:52, w:.125}, venus:{r:2.30, a0:196, w:.100},
+    sun:{r:3.40, a0:92, w:.080}, mars:{r:4.45, a0:134, w:.058}, jupiter:{r:5.50, a0:320, w:.036}, saturn:{r:7.10, a0:226, w:.026}
+  };
+  const HELIO = {
+    sun:{r:0}, mercury:{r:1.35, a0:128, w:.263}, venus:{r:2.15, a0:207, w:.157}, earth:{r:3.15, a0:124, w:.120},
+    moon:{r:.55, a0:0, w:.60}, mars:{r:4.35, a0:227, w:.085}, jupiter:{r:5.55, a0:185, w:.031}, saturn:{r:7.20, a0:94, w:.019}
+  };
+  const ang = (o,t) => o.a0*D + o.w*t;
+  /* Trái Đất đứng yên (địa tâm) và Mặt Trời đứng yên (nhật tâm) mượn góc của bố cục kia */
+  const geoA = (id,t) => ang(id === 'earth' ? HELIO.earth : GEO[id], t);
+  const helA = (id,t) => ang(id === 'sun' ? GEO.sun : HELIO[id], t);
+  /* số vòng chênh lệch, chốt lúc bắt đầu biến hình để góc nội suy không bị nhảy */
+  const wraps = t => Object.fromEntries(Object.keys(GEO).map(id => [id, Math.round((helA(id,t)-geoA(id,t))/(2*Math.PI))]));
+  /* e = 0: địa tâm · e = 1: nhật tâm. Mặt Trăng luôn tính quanh Trái Đất.
+     e là một số (cả hệ cùng biến hình) hoặc bản đồ {id: số} (mỗi thiên thể một nhịp, xem stagger); Mặt Trăng đi cùng nhịp với Trái Đất.
+     k = wraps(t0) chốt LÚC BẮT ĐẦU biến hình để góc không nhảy; ở e = 0 hoặc 1 giá trị của k không ảnh hưởng hình thấy được. */
+  function at(e, t, k){
+    const out = {};
+    for(const id of ['earth','sun','mercury','venus','mars','jupiter','saturn','moon']){
+      const ei = typeof e === 'number' ? e : (e[id === 'moon' ? 'earth' : id] || 0);
+      const r = GEO[id].r + (HELIO[id].r - GEO[id].r)*ei;
+      const a = geoA(id,t) + ei*(helA(id,t) - geoA(id,t) - 2*Math.PI*k[id]);
+      const c = id === 'moon' ? out.earth : {x:0, z:0};
+      out[id] = {r, a, x:c.x + r*Math.cos(a), z:c.z - r*Math.sin(a)};
+    }
+    return out;
+  }
+  /* Nhịp biến hình theo tiến độ p (0..1): Trái Đất dời ra trước, Mặt Trời vào tâm, rồi Thủy, Kim, Hỏa, Mộc, Thổ vào chỗ (Hình 5.14).
+     Cửa sổ [bắt đầu, kết thúc] tính theo p; p = 1 cho mọi e = 1, nên S05 và S07 chỉ cần at(1, t, k) hoặc at(stagger(1), t, k). */
+  const WIN = {earth:[0,.36], sun:[.22,.62], mercury:[.30,.68], venus:[.38,.76], mars:[.46,.84], jupiter:[.48,.94], saturn:[.46,1]};
+  const SUN_ARRIVES = .50;                 // p mà Mặt Trời gần tới tâm: lúc nổ sáng
+  const smooth = x => x*x*(3 - 2*x);                  // nhẹ hơn easeIO để hành tinh ngoài không lao quá nhanh
+  const stagger = p => Object.fromEntries(Object.entries(WIN).map(([id,[a,b]]) => [id, smooth(clamp((p-a)/(b-a), 0, 1))]));
+  return { GEO, HELIO, wraps, at, stagger, SUN_ARRIVES };
+})();
+
+/* Vòng ngoại luân trên vòng đại luân, cùng chiều quay. Lùi biểu kiến khi r*we > R*wd.
+   Mặt phẳng vòng nhỏ nghiêng 6° quanh tiếp tuyến của vòng lớn (điểm gần Trái Đất thấp xuống) nên đường đi tạo nút. */
+const Epicycle = (() => {
+  const R = 1, r = .45, TILT = 6*Math.PI/180, LOOP = 12, A0 = .55;
+  const wd = 2*Math.PI/(3*LOOP), we = 4*wd;                      // we/wd = 4
+  const deferent = t => A0 + wd*t;
+  const anomaly = t => (we - wd)*t;                              // góc trên vòng nhỏ so với bán kính vòng lớn
+  /* toạ độ trong khung quay theo vòng lớn: x hướng ra ngoài, y lên, z */
+  function local(t){ const f = anomaly(t); return {x:r*Math.cos(f)*Math.cos(TILT), y:r*Math.cos(f)*Math.sin(TILT), z:-r*Math.sin(f)}; }
+  function world(t){
+    const a = deferent(t), l = local(t), x = R + l.x;
+    return {x:x*Math.cos(a) + l.z*Math.sin(a), y:l.y, z:-x*Math.sin(a) + l.z*Math.cos(a)};
+  }
+  /* kinh độ, vĩ độ biểu kiến = hướng của đường nối Trái Đất (gốc toạ độ) → hành tinh */
+  function sky(t){
+    const l = local(t), x = R + l.x;
+    return {lon:deferent(t) + Math.atan2(-l.z, x), lat:Math.atan2(l.y, Math.hypot(x, l.z))};
+  }
+  const backward = t => sky(t+.01).lon < sky(t-.01).lon;       // đang đi lùi (nhìn từ Trái Đất)
+  return { backward, R, r, TILT, LOOP, A0, wd, we, deferent, anomaly, local, world, sky };
+})();
+
+/* ================= F. KHÔNG GIAN 3D: một renderer, một camera cho cả bài ================= */
+const Space = (() => {
+  const canvas = $('#gl'), labelHost = $('#labels');
+  const FOV = 35, STARS = {normal:3000, low:1200}, MILKY = {normal:6000, low:1800};
+  const D = Math.PI/180;
+  /* Góc máy: r khoảng cách (ở 16:9), az/el góc (độ), ox/oy dịch tâm hình (px thiết kế, nhân với U) */
+  const CAMS = {
+    earthFar:  {r:7.5, az:-28, el:6,  ox:430, oy:0, fx:0, fy:0},
+    earthNear: {r:3.5, az:0,   el:10, ox:430, oy:0, fx:0, fy:0},
+    sky:       {r:9,   az:24,  el:18, ox:0,   oy:0, fx:0, fy:0},
+    epi:       {r:21.25,az:0,  el:34, ox:0,   oy:0, fx:-.12, fy:-.20},   // fx, fy: lệch tâm theo tỉ lệ màn hình
+    ptolemy:   {r:26.5,az:0,   el:36, ox:0,   oy:-180, fx:0, fy:0},
+    helio:     {r:26.5,az:0,   el:36, ox:0,   oy:-180, fx:0, fy:0},     // S05: cùng khung với S04
+    galaxy:    {r:26,  az:0,   el:52, ox:330, oy:-110, fx:0, fy:0},     // S09: tâm thiên hà lệch phải, chừa lower-third
+    dawn:      {r:13,  az:-12, el:3,  ox:300, oy:-30, fx:0, fy:0},      // S10: Trái Đất nhỏ và xa, bình minh sau rìa
+    shift:     {r:26.5,az:0,   el:36, ox:0,   oy:-180, fx:0, fy:0}     // trùng S03; bố cục nhật tâm (bán kính tối đa 7,2) cũng nằm trong cùng khung
+  };
+  /* es = cỡ Trái Đất so với slide 1 */
+  const SCENES = { earth:{show:1, system:0, epi:0, es:1}, ptolemy:{show:1, system:1, epi:0, es:.44}, shift:{show:1, system:1, epi:0, es:.44}, helio:{show:1, system:1, epi:0, es:.44}, dawn:{show:1, system:0, epi:0, es:1}, galaxy:{show:0, system:0, epi:0, es:1}, epi:{show:1, system:0, epi:1, es:.51}, none:{show:0, system:0, epi:0} };
+  const DEF = 3.6;                        // bán kính vòng lớn (S04) theo đơn vị cảnh
+  const TRAIL = {normal:600, low:300, go:[.44,.89,.82], back:[1,.61,.42]};      // xanh ngọc / cam
+  const EARTH_R = .75, EARTH_IN_SYSTEM = .33;
+  /* Hình 5.13: Mặt Trăng, Thủy, Kim, Mặt Trời, Hỏa, Mộc, Thổ; a0 = vị trí như trong hình.
+     Kích thước, khoảng cách, tốc độ chỉ để nhận biết, KHÔNG theo tỉ lệ thật. */
+  const BODIES = [
+    {id:'moon',    name:'Mặt Trăng', size:.12, seg:[32,24]},
+    {id:'mercury', name:'Thủy tinh', size:.16, seg:[32,24]},
+    {id:'venus',   name:'Kim tinh',  size:.31, seg:[48,32]},
+    {id:'sun',     name:'Mặt Trời',  size:.62, seg:[64,48]},
+    {id:'mars',    name:'Hỏa tinh',  size:.21, seg:[48,32]},
+    {id:'jupiter', name:'Mộc tinh',  size:.56, seg:[64,48], flat:.065, tilt:3.1,  spin:.05},
+    {id:'saturn',  name:'Thổ tinh',  size:.46, seg:[64,48], flat:.098, tilt:26.7, spin:.05}
+  ].map(d => Object.assign(d, Layout.GEO[d.id]));
+
+  let renderer, scene, camera, earth, globe, earthMat, system, stars, milky, milkyBand, sunLight, sunRays;
+  let ok = false, name = 'none', spin = 0, motion = 0, introT = 0, W = 1920, H = 1080, namesOn = false, lowAtBuild = false;
+  let ortho, quad, composeScene, nebScene, nebMats, composeMat, nebRT, dirty = true, nebAge = 0, tint = null, hc = false, drift = 0;
+  let meteorScene, meteorCam, meteorWait = 6;
+  const meteors = [];
+  let cam = Object.assign({}, CAMS.earthFar), tween = null, drag = {az:0, el:0};
+  let show = 0, sys = 0, epiW = 0, es = 1;
+  let epi, epiCenter, epiTilt, epiPlanet, epiRingBig, epiRingSmall, epiDot, epiLine, epiTrail;
+  const ep = {step:0, t:0, draw:0, small:0, from:null};          // trạng thái S04: chỉ phụ thuộc bước + đồng hồ
+  const epiAlpha = {value:0}, smallAlpha = {value:0}, marsMats = [];
+  /* Biến hình địa tâm → nhật tâm: p tiến độ tuyến tính, goal 0 hoặc 1, k = số vòng góc chốt lúc bắt đầu, flashed = đã nổ sáng lượt này */
+  const MORPH_S = 4.4, MORPH_BACK_S = 3, mo = {p:0, goal:0, k:Layout.wraps(0), flashed:true};
+  const earthLineAlpha = {value:0}; let earthLine, lastL = null, sunPop = 0;
+  /* S05: sáu ý, mỗi ý làm nổi một phần của mô hình. hl = trọng số hiện tại, hlGoal = mục tiêu (0 hoặc 1) */
+  const hl = {sun:0, orbits:0, earth:0, moon:0, order:0, stars:0}, hlGoal = Object.assign({}, hl), HL_STEP = {sun:1, orbits:2, earth:3, moon:4, order:5, stars:6};
+  const ORDER = {mercury:0, venus:1, earth:2, mars:3, jupiter:4, saturn:5};      // thứ tự từ Mặt Trời (Hình 5.14)
+  let markSun, markEarth, markMoon, earthAxis, celSphere, sunBody, moonBody, starRot = 0, milkyRot = 0;
+  const bodies = [], fadeMats = [], labels = [], spheres = [], textures = [];
+  const shared = { alpha:{value:0}, sunPos:null, time:{value:0} };   // dùng chung cho các shader của hệ
+  let dawnV, tmp, tmp2, sunTarget, sunLocal, EPI_LIGHT, DAWN0, DAWN1, dawnGlow, dawnRays;
+  const GAL = {R:6.5, N:15000, NLOW:6000, SUN:.52};            // S09: bán kính thiên hà (đơn vị cảnh); Mặt Trời ở khoảng 26.000 / 50.000 năm ánh sáng
+  let galGroup, galPts, galSpark, galHalo, galCore, galOrbit, galHaze; const gal = {vis:0, orb:0, goal:0};
+  const dawn = {w:0, goal:0, vis:0};                     // S10: w = Mặt Trời đã mọc tới đâu (0 sau rìa, 1 chiếu nghiêng)
+
+  /* ---------- nền vũ trụ: tinh vân fbm (độ phân giải thấp, 10 lần/giây) + lớp tối bên trái + viền tối ---------- */
+  const QUAD_VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+  const UV_VS = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}';
+  const NEBULA = `uniform vec3 c1,c2,c3;uniform float t,aspect;varying vec2 vUv;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+    float fbm(vec2 p){float s=0.,a=.5,w=0.;for(int i=0;i<OCT;i++){s+=a*n(p);w+=a;p=p*2.03+17.1;a*=.5;}return s/w;}
+    void main(){vec2 p=(vUv-.5)*vec2(aspect,1.)*2.4;
+      float q=fbm(p+vec2(t*.012,-t*.008));
+      float a=fbm(p*1.1+q*1.6+3.);
+      float b=fbm(p*1.6-q*1.4+vec2(9.,t*.006));
+      vec3 col=mix(c1,c2,smoothstep(.36,.72,a));
+      col=mix(col,c3,smoothstep(.50,.80,b)*.85);
+      gl_FragColor=vec4(col,1.);}`;
+  const COMPOSE = `uniform sampler2D neb;uniform float bottom,dim;varying vec2 vUv;
+    void main(){vec3 col=texture2D(neb,vUv).rgb;
+      col*=mix(.38,1.,smoothstep(.30,.80,vUv.x));
+      col*=mix(1.,mix(.35,1.,smoothstep(.14,.42,vUv.y)),bottom);
+      col*=1.-.5*smoothstep(.42,.95,length((vUv-.5)*vec2(1.15,1.25)));
+      col*=dim;
+      col+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
+      gl_FragColor=vec4(col,1.);}`;
+  const rgb = hex => new THREE.Vector3(...[1,3,5].map(i => parseInt(hex.substr(i,2),16)/255));
+  function buildSky(){
+    ortho = new THREE.OrthographicCamera(-1,1,1,-1,0,1);
+    const u = {c1:{value:rgb(PALETTE.S01[0])}, c2:{value:rgb(PALETTE.S01[1])}, c3:{value:rgb(PALETTE.S01[2])}, t:{value:0}, aspect:{value:16/9}};
+    nebMats = [4,2].map(oct => new THREE.ShaderMaterial({defines:{OCT:oct}, uniforms:u, vertexShader:QUAD_VS, fragmentShader:NEBULA, depthTest:false, depthWrite:false}));
+    nebRT = new THREE.WebGLRenderTarget(960,540,{depthBuffer:false});
+    composeMat = new THREE.ShaderMaterial({uniforms:{neb:{value:nebRT.texture}, bottom:{value:0}, dim:{value:1}}, vertexShader:QUAD_VS, fragmentShader:COMPOSE, depthTest:false, depthWrite:false});
+    quad = new THREE.PlaneGeometry(2,2);
+    nebScene = new THREE.Scene(); nebScene.add(new THREE.Mesh(quad, nebMats[0]));
+    composeScene = new THREE.Scene(); composeScene.add(new THREE.Mesh(quad, composeMat));
+
+    /* sao băng: tối đa 2, vệt mảnh cộng sáng, luôn mờ hơn chữ */
+    meteorScene = new THREE.Scene(); meteorCam = new THREE.OrthographicCamera(0,1920,1080,0,-1,1);
+    const bar = new THREE.PlaneGeometry(1,1);
+    for(let i=0;i<2;i++){
+      const mat = new THREE.ShaderMaterial({uniforms:{a:{value:0}}, vertexShader:UV_VS, transparent:true, depthTest:false, depthWrite:false, blending:THREE.AdditiveBlending,
+        fragmentShader:'uniform float a;varying vec2 vUv;void main(){float k=pow(vUv.x,2.5)*(1.-abs(vUv.y-.5)*2.);gl_FragColor=vec4(.82,.89,1.,k*a);}'});
+      const mesh = new THREE.Mesh(bar, mat); mesh.visible = false; meteorScene.add(mesh);
+      meteors.push({mesh, t:0, life:0, x:0, y:0, vx:0, vy:0});
+    }
+  }
+  function meteorStep(dt){
+    meteorWait -= dt;
+    if(meteorWait <= 0){
+      const m = meteors.find(o => !o.mesh.visible);
+      if(m){
+        const a = rand(0, Math.PI*2), v = rand(700,1200)*U;
+        Object.assign(m, {t:0, life:rand(.6,1), x:rand(.15,.95)*W, y:rand(.15,.95)*H, vx:Math.cos(a)*v, vy:Math.sin(a)*v});
+        m.mesh.rotation.z = a; m.mesh.scale.set(rand(130,240)*U, Math.max(1.5, 2.4*U), 1); m.mesh.visible = true;
+      }
+      meteorWait = CONFIG.lowFx ? 25 : rand(7,15);
+    }
+    meteors.forEach(m => {
+      if(!m.mesh.visible) return;
+      m.t += dt;
+      if(m.t >= m.life){ m.mesh.visible = false; return; }
+      m.mesh.position.set(m.x + m.vx*m.t, m.y + m.vy*m.t, 0);
+      m.mesh.material.uniforms.a.value = Math.sin(Math.PI*m.t/m.life)*(hc ? .2 : .55);
+    });
+  }
+  /* đổi màu tinh vân trong 0,9 giây, chạy cùng lúc với camera */
+  function setTint(colors, bottom, instant){
+    stage.style.setProperty('--n1', colors[0]); stage.style.setProperty('--n2', colors[1]);
+    if(!ok) return;
+    const u = nebMats[0].uniforms, to = colors.map(rgb);
+    tint = {from:[u.c1.value.clone(), u.c2.value.clone(), u.c3.value.clone()], to, b0:composeMat.uniforms.bottom.value, b1:bottom ? 1 : 0, t:instant ? .9 : 0};
+    wake();
+  }
+  function drawSky(dt){
+    const u = nebMats[0].uniforms;
+    u.t.value += dt; nebAge += dt;
+    if(tint){
+      tint.t += dt; const e = easeIO(clamp(tint.t/.9,0,1));
+      [u.c1,u.c2,u.c3].forEach((c,i) => c.value.lerpVectors(tint.from[i], tint.to[i], e));
+      composeMat.uniforms.bottom.value = lerp(tint.b0, tint.b1, e);
+      if(e === 1) tint = null;
+      dirty = true;
+    }
+    if(dirty || nebAge > .1){
+      dirty = false; nebAge = 0;
+      nebScene.children[0].material = nebMats[CONFIG.lowFx ? 1 : 0];
+      renderer.setRenderTarget(nebRT); renderer.render(nebScene, ortho); renderer.setRenderTarget(null);
+    }
+    composeMat.uniforms.dim.value = hc ? .18 : 1;
+    meteorStep(dt);
+    renderer.clear(); renderer.render(composeScene, ortho); renderer.render(meteorScene, meteorCam);
+  }
+
+  /* ---------- sao + dải Ngân Hà (nền xa, có parallax theo camera) ---------- */
+  function points(n, fill, color, size, opacity){
+    const pos = new Float32Array(n*3);
+    for(let i=0;i<n;i++) pos.set(fill(), i*3);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos,3));
+    return new THREE.Points(g, new THREE.PointsMaterial({color, size, sizeAttenuation:false, transparent:true, opacity, depthWrite:false}));
+  }
+  function buildStars(){
+    stars = points(STARS.normal, () => { const u = rand(-1,1), a = rand(0,6.283), s = Math.sqrt(1-u*u), R = rand(90,140); return [s*Math.cos(a)*R, u*R, s*Math.sin(a)*R]; }, 0xCFDCFF, 1.7, .8);
+    scene.add(stars);
+    /* mặt phẳng dải sao đi chéo qua hậu cảnh của các góc máy */
+    const dir = new THREE.Vector3(0,-.45,-.89).normalize(), along = new THREE.Vector3(.82,.52,-.26);
+    along.addScaledVector(dir, -along.dot(dir)).normalize();
+    milky = new THREE.Group();
+    milky.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), new THREE.Vector3().crossVectors(dir, along).normalize());
+    const gauss = () => (Math.random()+Math.random()+Math.random()-1.5)/1.5;
+    const dust = points(MILKY.normal, () => { const a = rand(0,6.283), lat = gauss()*.17, R = rand(120,150); return [Math.cos(a)*Math.cos(lat)*R, Math.sin(lat)*R, Math.sin(a)*Math.cos(lat)*R]; }, 0xDDE4FF, 1.05, .45);
+    milkyBand = new THREE.Mesh(new THREE.SphereGeometry(155, 64, 8, 0, Math.PI*2, Math.PI/2-.3, .6), new THREE.ShaderMaterial({
+      uniforms:{width:{value:1920}, a:{value:.20}}, side:THREE.BackSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      vertexShader:'varying vec3 vP;void main(){vP=position/155.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`uniform float width,a;varying vec3 vP;
+        float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+        float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+          return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+                     mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        void main(){float c=n(vP*7.)*.6+n(vP*19.)*.4;
+          float band=exp(-pow(vP.y/.12,2.))*smoothstep(.28,.80,c);
+          float lane=1.-.55*exp(-pow((vP.y+(n(vP*11.)-.5)*.1)/.028,2.));
+          float scrim=mix(.45,1.,smoothstep(.30,.80,gl_FragCoord.x/width));
+          gl_FragColor=vec4(.66,.70,.95,band*lane*a*scrim);}`
+    }));
+    milky.add(dust, milkyBand); milky.userData.dust = dust; scene.add(milky);
+  }
+
+  /* ---------- nhà máy hành tinh ---------- */
+  function texture(cv, color){
+    const t = new THREE.CanvasTexture(cv);
+    if(color) t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = THREE.RepeatWrapping; t.anisotropy = 4; t.userData.full = cv; textures.push(t);
+    return t;
+  }
+  function sphere(r, seg, mat){
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, seg[0], seg[1]), mat);
+    spheres.push({mesh, r, seg});
+    return mesh;
+  }
+  function fadable(mat, base=1){ mat.transparent = true; fadeMats.push({mat, base}); return mat; }
+  const BODY_VS = `varying vec2 vUv;varying vec3 vN,vW,vP;void main(){vUv=uv;vP=position;vN=normalize(mat3(modelMatrix)*(normal/vec3(dot(modelMatrix[0].xyz,modelMatrix[0].xyz),dot(modelMatrix[1].xyz,modelMatrix[1].xyz),dot(modelMatrix[2].xyz,modelMatrix[2].xyz))));vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
+  /* quầng fresnel: sáng ở rìa phía có nắng */
+  function haze(r, seg, color, strength){
+    return sphere(r, seg, new THREE.ShaderMaterial({
+      uniforms:{color:{value:rgb(color)}, k:{value:strength}, sunPos:shared.sunPos, alpha:shared.alpha},
+      vertexShader:BODY_VS, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      fragmentShader:`uniform vec3 color,sunPos;uniform float k,alpha;varying vec3 vN,vW;
+        void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
+          float rim=pow(1.-max(dot(N,V),0.),2.2),day=smoothstep(-.2,.5,dot(N,normalize(sunPos-vW)));
+          gl_FragColor=vec4(color,rim*day*k*alpha);}`
+    }));
+  }
+  /* S05: vòng đánh dấu (sprite quay mặt về camera), trục Trái Đất, vòng thiên cầu */
+  function buildMarks(){
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'); x.strokeStyle = '#fff'; x.lineWidth = 6; x.shadowColor = '#fff'; x.shadowBlur = 12; x.beginPath(); x.arc(64,64,50,0,6.283); x.stroke();
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    const mk = () => { const m = new THREE.Sprite(new THREE.SpriteMaterial({map:tex, color:0xFFD27A, transparent:true, opacity:0, depthTest:false, depthWrite:false, blending:THREE.AdditiveBlending})); m.visible = false; m.renderOrder = 20; scene.add(m); return m; };
+    markSun = mk(); markEarth = mk(); markMoon = mk();
+    const ax = new THREE.BufferGeometry(); ax.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0,-1,0, 0,1,0]), 3));
+    earthAxis = new THREE.Line(ax, new THREE.LineBasicMaterial({color:0xFFD27A, transparent:true, opacity:0, depthWrite:false}));
+    earthAxis.scale.setScalar(EARTH_R*1.75); earthAxis.visible = false; earth.add(earthAxis);
+    const pts = [], N = 72, R = 100, ring = (f) => { for(let i=0;i<N;i++){ const a = i/N*6.283, b = (i+1)/N*6.283; pts.push(...f(a), ...f(b)); } };
+    [-60,-30,0,30,60].forEach(la => { const y = Math.sin(la*D)*R, rr = Math.cos(la*D)*R; ring(a => [Math.cos(a)*rr, y, Math.sin(a)*rr]); });
+    for(let m = 0; m < 6; m++){ const t = m/6*Math.PI; ring(a => [Math.cos(a)*Math.cos(t)*R, Math.sin(a)*R, Math.cos(a)*Math.sin(t)*R]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pts), 3));
+    celSphere = new THREE.LineSegments(g, new THREE.LineBasicMaterial({color:0x9FB8FF, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending}));
+    celSphere.visible = false; scene.add(celSphere);
+  }
+  /* S09: thiên hà xoắn ốc dạng đám điểm (3 nhánh, nhân sáng mềm), mỗi điểm một lần ngẫu nhiên nên 6000 điểm đầu vẫn là mẫu đều của 15000. Mặt Trời là chấm vàng trong cùng nhóm; không có hành tinh, không có vệt. */
+  function buildGalaxy(){
+    const R = GAL.R, N = GAL.N, pos = new Float32Array(N*3), col = new Float32Array(N*3), T = Math.PI*2, K = R/290;
+    const g = () => (Math.random() + Math.random() + Math.random() - 1.5)/1.5, gs = sg => g()*3*sg;
+    const hsv = (h, s, v) => { h = ((h % 1) + 1) % 1; const i = Math.floor(h*6), f = h*6 - i, p = v*(1 - s), q = v*(1 - f*s), t = v*(1 - (1 - f)*s); return [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i % 6]; };
+    const ARM_TW = 5.5, hueAt = d => .13 - d*.55;            // vàng cam ở lõi → đỏ → hồng tím → xanh ở rìa (theo mẫu turtle)
+    for(let i = 0; i < N; i++){
+      const u = Math.random(); let x, y, z, c, b = 1;
+      if(u < .16){                                                                                                  // nhân vàng, dày đặc
+        const r = Math.abs(gs(26))*K, a = Math.random()*T; x = Math.cos(a)*r; z = Math.sin(a)*r*.8; y = g()*R*.03; c = hsv(.11 + Math.random()*.03, .55, .9 + .1*Math.random()); b = .9;
+      } else if(u < .24){                                                                                           // thanh sáng
+        const bx = (Math.random() - .5)*R*.55, bz = g()*R*.03, ca = Math.cos(.45), sa = Math.sin(.45); x = bx*ca - bz*sa; z = bx*sa + bz*ca; y = g()*R*.02; c = hsv(.1, .5, 1); b = .8;
+      } else if(u < .94){                                                                                           // bốn nhánh xoắn, màu đổi dần theo bán kính
+        const k = (Math.random()*4)|0, d = Math.pow(Math.random(), .8), r = (10 + d*290)*K, th = k*Math.PI/2 + d*ARM_TW, sp = (4 + d*26)*K;
+        x = Math.cos(th)*r + gs(sp*.5); z = Math.sin(th)*r + gs(sp*.5); y = g()*R*(.01 + .014*(1 - d)); c = hsv(hueAt(d), .7, .6 + .4*Math.random()); b = .95;
+      } else { const r = R*Math.sqrt(Math.random())*.98, th = Math.random()*T; x = Math.cos(th)*r; z = Math.sin(th)*r; y = g()*R*.016; c = hsv(.62, .5, .5); b = .6; }
+      pos.set([x, y, z], i*3); col.set([c[0]*b, c[1]*b, c[2]*b], i*3);
+    }
+    /* sương màu: đám bụi tím quanh nhân + vài trăm vệt sáng mềm màu theo nhánh (điểm to, bản đồ tròn mờ) */
+    const NH = 900, hp = new Float32Array(NH*3), hc3 = new Float32Array(NH*3);
+    for(let i = 0; i < NH; i++){
+      let x, z, y = g()*R*.02, c;
+      if(i < 360){ const r = Math.abs(gs(120))*K, a = Math.random()*T; x = Math.cos(a)*r; z = Math.sin(a)*r*.85; c = hsv(.74, .7, .34); }
+      else { const k = (Math.random()*4)|0, d = Math.pow(Math.random(), .8), r = (10 + d*290)*K, th = k*Math.PI/2 + d*ARM_TW; x = Math.cos(th)*r + gs((4 + d*26)*K*.5); z = Math.sin(th)*r + gs((4 + d*26)*K*.5); c = hsv(hueAt(d), .75, .3); }
+      hp.set([x, y, z], i*3); hc3.set(c, i*3);
+    }
+    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.BufferAttribute(hp, 3)); hg.setAttribute('color', new THREE.BufferAttribute(hc3, 3));
+    galHaze = new THREE.Points(hg, new THREE.PointsMaterial({size:.75, sizeAttenuation:true, vertexColors:true, map:glowTexture([[0,'rgba(255,255,255,1)'],[.4,'rgba(255,255,255,.35)'],[1,'rgba(255,255,255,0)']]), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending}));
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    galPts = new THREE.Points(geo, new THREE.PointsMaterial({size:.042, sizeAttenuation:true, vertexColors:true, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending}));
+    /* lấp lánh: vài trăm sao sáng nằm dọc các nhánh, nhấp nháy chậm */
+    const NS = 420, sp3 = new Float32Array(NS*3), sc3 = new Float32Array(NS*3);
+    for(let i = 0; i < NS; i++){ const k = (Math.random()*4)|0, d = Math.pow(Math.random(), .75), r = (10 + d*290)*K, th = k*Math.PI/2 + d*ARM_TW + g()*.12, w = i < 90 ? [1, 1, 1] : hsv(hueAt(d), .35, 1);
+      sp3.set([Math.cos(th)*r, g()*R*.012, Math.sin(th)*r], i*3); sc3.set(w, i*3); }
+    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp3, 3)); sg.setAttribute('color', new THREE.BufferAttribute(sc3, 3));
+    galSpark = new THREE.Points(sg, new THREE.PointsMaterial({size:.2, sizeAttenuation:true, vertexColors:true, map:glowTexture([[0,'rgba(255,255,255,1)'],[.18,'rgba(255,255,255,.85)'],[.5,'rgba(255,255,255,.18)'],[1,'rgba(255,255,255,0)']]), transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending}));
+    galGroup = new THREE.Group(); galGroup.visible = false; galGroup.add(galHaze, galPts, galSpark);
+    const sp = (map, sc) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({map, transparent:true, opacity:0, depthWrite:false, depthTest:false, blending:THREE.AdditiveBlending})); m.scale.setScalar(sc); galGroup.add(m); return m; };
+    galCore = sp(glowTexture([[0,'rgba(255,236,170,.95)'],[.25,'rgba(255,196,96,.45)'],[.6,'rgba(255,120,70,.12)'],[1,'rgba(255,100,60,0)']]), R*1.7); galCore.material.depthTest = true;
+    const sx = Math.cos(.9)*R*GAL.SUN, sz = Math.sin(.9)*R*GAL.SUN;
+    galHalo = sp(glowTexture([[0,'rgba(255,214,120,1)'],[.3,'rgba(255,190,80,.45)'],[1,'rgba(255,170,40,0)']]), 1.0); galHalo.position.set(sx, 0, sz); galHalo.renderOrder = 25;
+    const dot = sp(glowTexture([[0,'rgba(255,255,235,1)'],[.5,'rgba(255,240,190,.9)'],[1,'rgba(255,220,140,0)']]), .26); dot.position.set(sx, 0, sz); dot.renderOrder = 26; galHalo.userData.dot = dot;
+    const ring = []; for(let i = 0; i <= 128; i++){ const a = i/128*T; ring.push(Math.cos(a)*R*GAL.SUN, 0, Math.sin(a)*R*GAL.SUN); }
+    const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ring), 3));
+    galOrbit = new THREE.Line(rg, new THREE.LineBasicMaterial({color:0xFFD27A, transparent:true, opacity:0, depthWrite:false}));    // vòng quỹ đạo đều, không phải vệt đuôi
+    galGroup.add(galOrbit); scene.add(galGroup);
+  }
+  function glowTexture(stops){
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d'), g = x.createRadialGradient(64,64,0,64,64,64);
+    stops.forEach(([o,col]) => g.addColorStop(o,col));
+    x.fillStyle = g; x.fillRect(0,0,128,128);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function rayTexture(){
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d');
+    for(let i=0;i<22;i++){
+      const a = i/22*6.283 + (i%3)*.09, len = 70 + (i*47)%58, g = x.createRadialGradient(128,128,20,128,128,len);
+      g.addColorStop(0,'rgba(255,214,130,.55)'); g.addColorStop(1,'rgba(255,170,60,0)');
+      x.fillStyle = g; x.beginPath(); x.moveTo(128,128);
+      x.lineTo(128+Math.cos(a-.05)*len, 128+Math.sin(a-.05)*len); x.lineTo(128+Math.cos(a+.05)*len, 128+Math.sin(a+.05)*len); x.closePath(); x.fill();
+    }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function glow(map, scale, opacity){
+    const s = new THREE.Sprite(fadable(new THREE.SpriteMaterial({map, blending:THREE.AdditiveBlending, depthWrite:false}), opacity));
+    s.scale.setScalar(scale); return s;
+  }
+  function sunMaterial(){
+    return new THREE.ShaderMaterial({
+      uniforms:{time:shared.time, alpha:shared.alpha}, defines:{OCT:CONFIG.lowFx ? 2 : 3}, vertexShader:BODY_VS, transparent:true,
+      fragmentShader:`uniform float time,alpha;varying vec3 vN,vW,vP;
+        float h(vec3 p){p=fract(p*.3183099+.1);p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
+        float n(vec3 x){vec3 i=floor(x),f=fract(x);f=f*f*(3.-2.*f);
+          return mix(mix(mix(h(i),h(i+vec3(1,0,0)),f.x),mix(h(i+vec3(0,1,0)),h(i+vec3(1,1,0)),f.x),f.y),
+                     mix(mix(h(i+vec3(0,0,1)),h(i+vec3(1,0,1)),f.x),mix(h(i+vec3(0,1,1)),h(i+vec3(1,1,1)),f.x),f.y),f.z);}
+        void main(){float mu=max(dot(normalize(vN),normalize(cameraPosition-vW)),0.);
+          vec3 p=vP*13.;float s=0.,a=.6;for(int i=0;i<OCT;i++){s+=a*n(p+vec3(time*.35,-time*.22,time*.18));p*=2.1;a*=.5;}
+          vec3 col=mix(vec3(1.,.46,.06),vec3(1.,.95,.76),pow(mu,.55));
+          col*=.62+.55*s;
+          gl_FragColor=vec4(col,alpha);}`
+    });
+  }
+  function saturnMaterials(ringTex){
+    const u = {map:{value:null}, ringMap:{value:ringTex}, center:{value:new THREE.Vector3()}, axis:{value:new THREE.Vector3(0,1,0)}, radius:{value:1}, sunPos:shared.sunPos, alpha:shared.alpha};
+    const RING = 'float ringAt(float r){return (r<1.24||r>2.27)?0.:texture2D(ringMap,vec2((r-1.24)/1.03,.5)).a;}';
+    const globeMat = new THREE.ShaderMaterial({uniforms:u, vertexShader:BODY_VS, transparent:true,
+      fragmentShader:`uniform sampler2D map,ringMap;uniform vec3 center,axis,sunPos;uniform float radius,alpha;varying vec2 vUv;varying vec3 vN,vW;${RING}
+        void main(){vec3 L=normalize(sunPos-vW);float d=max(dot(normalize(vN),L),0.);
+          float den=dot(L,axis),shadow=0.;
+          if(abs(den)>.001){float t=dot(center-vW,axis)/den;if(t>0.)shadow=ringAt(length(vW+L*t-center)/radius);}
+          vec3 col=texture2D(map,vUv).rgb*(.16+1.02*d*(1.-.78*shadow));
+          gl_FragColor=vec4(col,alpha);}`});
+    const ringMat = new THREE.ShaderMaterial({uniforms:u, transparent:true, side:THREE.DoubleSide, depthWrite:false,
+      vertexShader:'varying vec3 vW;varying vec2 vUv;void main(){vUv=uv;vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+      fragmentShader:`uniform sampler2D ringMap;uniform vec3 center,axis,sunPos;uniform float radius,alpha;varying vec2 vUv;varying vec3 vW;
+        void main(){vec4 t=texture2D(ringMap,vec2(vUv.x,.5));vec3 L=normalize(sunPos-vW),o=vW-center;
+          float b=dot(o,L),c=dot(o,o)-radius*radius*.9;float lit=(b<0.&&b*b>c)?.28:1.;
+          gl_FragColor=vec4(t.rgb*(.55+.45*abs(dot(axis,L)))*lit,t.a*alpha);}`});
+    return {u, globeMat, ringMat};
+  }
+  function orbit(r, alphaU, width=.06, floor=.30){
+    const mat = new THREE.ShaderMaterial({
+      uniforms:{R:{value:r}, head:{value:0}, boost:{value:1}, alpha:alphaU || shared.alpha, draw:{value:1}, from:{value:0}, width:{value:width}, low:{value:floor}}, side:THREE.DoubleSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      vertexShader:'varying vec2 vP;void main(){vP=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader:`uniform float R,head,boost,alpha,draw,from,width,low;varying vec2 vP;
+        void main(){float d=(length(vP)-R)/width;
+          float line=exp(-d*d*22.)*.85+exp(-d*d*3.)*.22;
+          float behind=fract((head-atan(vP.y,vP.x))/6.2831853);
+          float done=step(fract((atan(vP.y,vP.x)-from)/6.2831853),draw);
+          gl_FragColor=vec4(.42,.68,1.,line*(low+(1.-low)*pow(1.-behind,2.))*boost*alpha*done);}`
+    });
+    const m = new THREE.Mesh(new THREE.RingGeometry(r-width, r+width, 160, 1), mat);
+    m.rotation.x = -Math.PI/2; return m;
+  }
+  /* dựng một thiên thể; bề mặt được gán sau (paint) để trang không bị treo lâu */
+  function makeBody(def){
+    const group = new THREE.Group(), tilt = new THREE.Group(); group.add(tilt);
+    tilt.rotation.z = (def.tilt || 0)*D;
+    const out = {def, group, tilt};
+    const white = () => fadable(new THREE.MeshLambertMaterial({color:0xffffff}));
+    if(def.id === 'sun'){
+      out.mesh = sphere(def.size, def.seg, sunMaterial());
+      group.add(glow(glowTexture([[0,'rgba(255,238,190,.95)'],[.34,'rgba(255,184,80,.55)'],[1,'rgba(255,140,30,0)']]), def.size*3.6, .9));
+      group.add(glow(glowTexture([[0,'rgba(255,200,110,.45)'],[.5,'rgba(255,150,50,.12)'],[1,'rgba(255,120,20,0)']]), def.size*6.4, .75));
+      sunRays = glow(rayTexture(), def.size*6.8, .42); group.add(sunRays);
+    } else if(def.id === 'saturn'){
+      const ringTex = texture(Tex.ring(512), false);
+      out.sat = saturnMaterials(ringTex);
+      out.mesh = sphere(def.size, def.seg, out.sat.globeMat);
+      const inner = def.size*1.24, outer = def.size*2.27, g = new THREE.RingGeometry(inner, outer, 96, 1);
+      const p = g.attributes.position, uv = g.attributes.uv;
+      for(let i=0;i<p.count;i++) uv.setXY(i, (Math.hypot(p.getX(i), p.getY(i))-inner)/(outer-inner), .5);
+      const ring = new THREE.Mesh(g, out.sat.ringMat); ring.rotation.x = -Math.PI/2; ring.renderOrder = 2; tilt.add(ring);
+    } else {
+      out.mesh = sphere(def.size, def.seg, white());
+      if(def.id === 'venus') group.add(haze(def.size*1.05, def.seg, '#FFE9B8', .85));
+      if(def.id === 'mars') group.add(haze(def.size*1.045, def.seg, '#E8936A', .5));
+    }
+    if(def.flat) out.mesh.scale.y = 1 - def.flat;
+    tilt.add(out.mesh);
+    return out;
+  }
+  function paint(id){
+    const small = id === 'mercury' || id === 'venus' || id === 'moon';
+    const w = (small ? 512 : 1024) >> (lowAtBuild ? 1 : 0), t = Tex.body[id](w, w/2, lowAtBuild ? 4 : 6);
+    if(id === 'earth'){ earthMat.uniforms.map.value = texture(t.color, false); earthMat.uniforms.data.value = texture(t.data, false); }
+    else {
+      const b = bodies.find(o => o.def.id === id);
+      if(b.sat) b.sat.u.map.value = texture(t.color, false);
+      else {
+        const m = b.mesh.material;
+        m.map = texture(t.color, true);
+        if(t.bump){ m.bumpMap = texture(t.bump, false); m.bumpScale = 2; }
+        m.needsUpdate = true;
+        if(id === 'mars') marsMats.forEach(x => { x.map = m.map; x.bumpMap = m.bumpMap; x.bumpScale = 2; x.needsUpdate = true; });
+      }
+    }
+    wake();
+  }
+
+  /* S04: đại luân + ngoại luân quanh Trái Đất; hành tinh mang bề mặt Sao Hỏa */
+  function buildEpi(){
+    epi = new THREE.Group(); scene.add(epi);
+    epiRingBig = orbit(DEF*Epicycle.R, epiAlpha, .08, .85); epiRingBig.material.uniforms.from.value = Epicycle.A0; epi.add(epiRingBig);
+    epiCenter = new THREE.Group(); epiTilt = new THREE.Group(); epiTilt.rotation.z = Epicycle.TILT; epiCenter.add(epiTilt); epi.add(epiCenter);
+    epiRingSmall = orbit(DEF*Epicycle.r, smallAlpha, .08, .85); epiTilt.add(epiRingSmall);
+    epiDot = new THREE.Mesh(new THREE.SphereGeometry(.09,16,12), new THREE.MeshBasicMaterial({color:0xE6FFF9, transparent:true})); epiCenter.add(epiDot);
+    const mat = new THREE.MeshLambertMaterial({color:0xffffff, transparent:true}); marsMats.push(mat);
+    epiPlanet = sphere(.30, [48,32], mat); epiTilt.add(epiPlanet);
+    epiLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(1,0,0)]),
+      new THREE.LineBasicMaterial({color:0x6FE3D0, transparent:true, depthWrite:false})); epi.add(epiLine);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL.normal*3),3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(TRAIL.normal*3),3));
+    const dot = glowTexture([[0,'rgba(255,255,255,1)'],[.45,'rgba(255,255,255,.55)'],[1,'rgba(255,255,255,0)']]);
+    epiTrail = new THREE.Points(g, new THREE.PointsMaterial({map:dot, size:.2, vertexColors:true, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending}));
+    epiTrail.frustumCulled = false; epi.add(epiTrail);
+  }
+  function epiStep(step, instant){
+    ep.step = step;
+    if(instant){ ep.draw = step >= 1 ? 1 : 0; ep.small = step >= 2 ? 1 : 0; ep.t = step >= 1 ? 30 : 0; ep.from = step >= 3 ? ep.t : null; }
+    else { if(step >= 3 && ep.from === null) ep.from = ep.t; if(step < 3) ep.from = null; }
+    wake();
+  }
+  const toward = (v, on, d) => on ? Math.min(1, v+d) : Math.max(0, v-d);
+  function epiTick(dt){
+    const A = epiW*show;
+    epi.visible = A > .01;
+    if(!epi.visible) return;
+    ep.draw = toward(ep.draw, ep.step >= 1, dt/1.8);
+    ep.small = toward(ep.small, ep.step >= 2, dt/.8);
+    if(ep.step >= 1) ep.t += dt; else if(!ep.draw) ep.t = 0;
+    const a = Epicycle.deferent(ep.t), l = Epicycle.local(ep.t), f = Epicycle.anomaly(ep.t), boost = hc ? 1.8 : 1;
+    epiAlpha.value = A; smallAlpha.value = A*ep.small;
+    const big = epiRingBig.material.uniforms, little = epiRingSmall.material.uniforms;
+    big.draw.value = easeIO(ep.draw); big.head.value = a; big.boost.value = little.boost.value = boost; little.head.value = f;
+    epiCenter.position.set(DEF*Math.cos(a), 0, -DEF*Math.sin(a)); epiCenter.rotation.y = a;
+    epiPlanet.position.set(DEF*Epicycle.r*Math.cos(f), 0, -DEF*Epicycle.r*Math.sin(f));   // khung đã nghiêng
+    epiDot.material.opacity = A*Math.min(1, ep.draw*3);
+    epiPlanet.material.opacity = A*ep.small; epiPlanet.visible = ep.small > .01;
+    /* tia ngắm Trái Đất → hành tinh: chính là hướng dùng để tính vị trí trên bầu trời */
+    const w = Epicycle.world(ep.t), p = epiLine.geometry.attributes.position;
+    p.setXYZ(1, w.x*DEF*1.18, w.y*DEF*1.18, w.z*DEF*1.18); p.needsUpdate = true;
+    epiLine.material.opacity = A*ep.small*(hc ? .9 : .45);
+    /* vệt: tính lại từ hình học, tối đa trọn một vòng lớn */
+    const N = CONFIG.lowFx ? TRAIL.low : TRAIL.normal;
+    epiTrail.visible = ep.from !== null;
+    if(epiTrail.visible){
+      const start = Math.max(ep.from, ep.t - Epicycle.LOOP), n = Math.min(N, Math.ceil((ep.t-start)/Epicycle.LOOP*N));
+      const pos = epiTrail.geometry.attributes.position, col = epiTrail.geometry.attributes.color;
+      for(let i=0;i<n;i++){
+        const t = ep.t - (ep.t-start)*i/Math.max(1,n-1), q = Epicycle.world(t);
+        const k = Math.max(.08, 1 - (ep.t-t)/Epicycle.LOOP), c = Epicycle.backward(t) ? TRAIL.back : TRAIL.go;
+        pos.setXYZ(i, q.x*DEF, q.y*DEF, q.z*DEF); col.setXYZ(i, c[0]*k, c[1]*k, c[2]*k);
+      }
+      pos.needsUpdate = col.needsUpdate = true;
+      epiTrail.geometry.setDrawRange(0, n);
+      epiTrail.material.opacity = A*.8;
+    }
+  }
+
+  function label(text, obj, radius){
+    const el = document.createElement('div'); el.className = 'lb'; el.textContent = text; el.style.opacity = 0; labelHost.append(el);
+    labels.push({el, obj, radius, w:0, h:0, moon:text === 'Mặt Trăng'});
+  }
+
+  function build(){
+    renderer = new THREE.WebGLRenderer({canvas, antialias:true, powerPreference:'high-performance'});
+    renderer.autoClear = false;
+    lowAtBuild = CONFIG.lowFx;
+    buildSky();
+    scene = new THREE.Scene();
+    camera = new THREE.PerspectiveCamera(FOV, 16/9, .1, 400);
+    shared.sunPos = {value:new THREE.Vector3(3,1,1)};
+    buildStars();
+
+    /* Trái Đất: nắng, mặt nước phản chiếu, mây trôi, đèn đêm, khí quyển; trục nghiêng 23,4° */
+    earthMat = new THREE.ShaderMaterial({
+      uniforms:{ map:{value:null}, data:{value:null}, sun:{value:new THREE.Vector3(1,0,0)}, drift:{value:0}, reveal:{value:0}, alpha:{value:0} },
+      transparent:true,
+      vertexShader:`varying vec2 vUv;varying vec3 vN,vW;void main(){vUv=uv;vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader:`uniform sampler2D map,data;uniform vec3 sun;uniform float drift,reveal,alpha;varying vec2 vUv;varying vec3 vN,vW;
+        void main(){vec3 N=normalize(vN),V=normalize(cameraPosition-vW);
+          vec3 s=texture2D(map,vUv).rgb;vec3 m=texture2D(data,vUv).rgb;
+          float cl=texture2D(data,vUv+vec2(drift,0.)).b;
+          float d=dot(N,sun),day=smoothstep(-.12,.35,d);
+          vec3 col=mix(s,vec3(.95),cl*.85)*(.07+1.12*day*max(d,.15));
+          col+=vec3(.9,.85,.7)*pow(max(dot(reflect(-sun,N),V),0.),40.)*.5*m.r*(1.-cl)*day;
+          col+=vec3(1.,.76,.40)*m.g*(1.-day)*(1.-cl)*.55;
+          float rim=pow(1.-max(dot(N,V),0.),2.6);
+          col+=vec3(.25,.55,1.)*rim*(.12+.9*day);
+          col+=vec3(1.,.45,.2)*exp(-d*d*38.)*.10;
+          gl_FragColor=vec4(col*reveal,alpha);}`
+    });
+    earth = new THREE.Group();
+    globe = sphere(EARTH_R, [64,48], earthMat); earth.add(globe);
+    const atmoMat = new THREE.ShaderMaterial({
+      uniforms:{ sun:earthMat.uniforms.sun, reveal:earthMat.uniforms.reveal, alpha:earthMat.uniforms.alpha }, side:THREE.BackSide, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      vertexShader:`varying vec3 vN,vV;void main(){vN=normalize(mat3(modelMatrix)*normal);vec4 w=modelMatrix*vec4(position,1.);vV=normalize(cameraPosition-w.xyz);gl_Position=projectionMatrix*viewMatrix*w;}`,
+      fragmentShader:`uniform vec3 sun;uniform float reveal,alpha;varying vec3 vN,vV;void main(){float k=clamp(-dot(vN,vV)/.38,0.,1.);float day=smoothstep(-.35,.5,dot(vN,sun));gl_FragColor=vec4(.28,.58,1.,pow(k,2.2)*(.1+.9*day)*reveal*alpha);}`
+    });
+    earth.add(sphere(EARTH_R*1.08, [48,32], atmoMat));
+    earth.rotation.z = 23.4*D;
+    scene.add(earth);
+
+    /* Mô hình địa tâm: MỌI thiên thể nhận sáng từ nguồn điểm đặt tại Mặt Trời */
+    system = new THREE.Group(); scene.add(system);
+    scene.add(new THREE.AmbientLight(0xBFCBFF, .5));
+    sunLight = new THREE.PointLight(0xFFF3DE, 3.5, 0, 0); scene.add(sunLight);
+    BODIES.forEach(def => {
+      const o = makeBody(def); o.line = orbit(def.r);
+      system.add(o.line, o.group); bodies.push(o);
+      label(def.name, o.group, def.size);
+    });
+    earthLine = orbit(Layout.HELIO.earth.r, earthLineAlpha); system.add(earthLine);       // vòng quỹ đạo Trái Đất, chỉ hiện khi Trái Đất dời ra
+    sunBody = bodies.find(o => o.def.id === 'sun'); moonBody = bodies.find(o => o.def.id === 'moon');
+    buildMarks(); buildGalaxy();
+    const dsp = map => { const m = new THREE.Sprite(new THREE.SpriteMaterial({map, transparent:true, opacity:0, depthWrite:false, blending:THREE.AdditiveBlending})); m.visible = false; scene.add(m); return m; };
+    dawnGlow = dsp(glowTexture([[0,'rgba(255,214,150,.95)'],[.25,'rgba(255,160,80,.45)'],[1,'rgba(255,110,40,0)']])); dawnRays = dsp(rayTexture());      // quầng và tia nắng ấm sau rìa Trái Đất
+    label('Trái Đất', earth, EARTH_R);
+    buildEpi();
+
+    paint('earth');                                  // cần ngay cho slide 1
+    const rest = ['jupiter','saturn','mars','venus','mercury','moon'];
+    (function next(){ if(!rest.length) return; setTimeout(() => { paint(rest.shift()); next(); }, 30); })();
+
+    canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); ok = false; });
+    canvas.addEventListener('webglcontextrestored', () => { ok = true; quality(); });
+    ok = true; quality();
+  }
+
+  /* giảm hiệu ứng: ít đa giác hơn, texture thu nhỏ một nửa, bớt sao */
+  let appliedLow = null;
+  function detail(low){
+    if(low === appliedLow) return;
+    appliedLow = low;
+    spheres.forEach(s => {
+      const k = low ? .6 : 1;
+      s.mesh.geometry.dispose();
+      s.mesh.geometry = new THREE.SphereGeometry(s.r, Math.round(s.seg[0]*k), Math.round(s.seg[1]*k));
+    });
+    textures.forEach(t => {
+      let img = t.userData.full;
+      if(low && img.height > 4 && !lowAtBuild){
+        const c = document.createElement('canvas'); c.width = img.width/2; c.height = img.height/2;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img = c;
+      }
+      if(t.image !== img){ t.dispose(); t.image = img; t.needsUpdate = true; }
+    });
+  }
+  function quality(){
+    if(!ok) return;
+    W = innerWidth; H = innerHeight;
+    const cap = CONFIG.lowFx ? CONFIG.maxPixelRatio.low : CONFIG.maxPixelRatio.normal;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, cap));
+    renderer.setSize(W, H, false);
+    const k = CONFIG.lowFx ? .35 : .5;
+    nebRT.setSize(Math.max(2, Math.round(W*k)), Math.max(2, Math.round(H*k)));
+    nebMats[0].uniforms.aspect.value = W/H;
+    meteorCam.right = W; meteorCam.top = H; meteorCam.updateProjectionMatrix();
+    stars.geometry.setDrawRange(0, CONFIG.lowFx ? STARS.low : STARS.normal);
+    galPts.geometry.setDrawRange(0, CONFIG.lowFx ? GAL.NLOW : GAL.N); galPts.material.size = CONFIG.lowFx ? .06 : .042; galSpark.geometry.setDrawRange(0, CONFIG.lowFx ? 160 : 420); galHaze.geometry.setDrawRange(0, CONFIG.lowFx ? 420 : 900);
+    milky.userData.dust.geometry.setDrawRange(0, CONFIG.lowFx ? MILKY.low : MILKY.normal);
+    milkyBand.visible = !CONFIG.lowFx;
+    milkyBand.material.uniforms.width.value = W*Math.min(window.devicePixelRatio || 1, cap);
+    detail(CONFIG.lowFx);
+    labels.forEach(L => L.w = 0);
+    dirty = true; wake();
+  }
+
+  /* Gọi khi đổi slide: mọi trạng thái chỉ phụ thuộc slide, nên đi lùi luôn đúng */
+  function go(sceneName, camName, dir, instant){
+    const was = name; name = SCENES[sceneName] ? sceneName : 'none';
+    if(!ok) return;
+    cam.az += drag.az; cam.el += drag.el; drag.az = drag.el = 0;
+    const to = CAMS[camName] || CAMS.earthNear;
+    const intro = camName === 'earthNear' && dir > 0 && was === 'none';
+    if(intro){ cam = Object.assign({}, CAMS.earthFar); introT = 0; }
+    if(instant){ cam = Object.assign({}, to); tween = null; introT = 20; show = SCENES[name].show; sys = SCENES[name].system; epiW = SCENES[name].epi; es = SCENES[name].es || es; }
+    else tween = {from:Object.assign({}, cam), to, t:0, dur:intro ? 14 : CONFIG.camMs/1000, ease:intro ? easeOut : easeIO};
+    const geoLike = n => n === 'ptolemy' || n === 'shift' || n === 'helio';
+    if(geoLike(name) && !geoLike(was)) motion = 0;                          // S03 → S04 giữ nguyên chuyển động: hai cảnh trùng nhau
+    if(name === 'helio'){ mo.p = mo.goal = 1; mo.flashed = true; mo.k = Layout.wraps(motion); }   // S05: nhật tâm có sẵn, không biến hình lại
+    else if(name !== 'shift'){ mo.goal = 0; if(instant){ mo.p = 0; mo.flashed = true; } }        // rời S04: co về địa tâm (ngay nếu nhảy tức thì)
+    if(name !== 'dawn'){ dawn.goal = 0; if(instant) dawn.w = 0; }
+    if(name !== 'helio') for(const k in hl){ hlGoal[k] = 0; if(instant) hl[k] = 0; }
+    wake();
+  }
+  function wake(){ if(ok) Loop.add(tick); }
+
+  function tick(dt){
+    if(!ok) return false;
+    const S = SCENES[name], k = 1 - Math.exp(-dt*3.2);
+    show = lerp(show, S.show, k);
+    if(name !== 'none'){
+      const slow = 1 - Math.exp(-dt*2.6);
+      sys = lerp(sys, S.system, slow); epiW = lerp(epiW, S.epi, slow); es = lerp(es, S.es, slow);
+    }
+    if(tween){
+      tween.t += dt; const p = clamp(tween.t/tween.dur,0,1), e = tween.ease(p);
+      for(const key in tween.to) cam[key] = lerp(tween.from[key], tween.to[key], e);
+      if(p === 1) tween = null;
+    }
+    if(show < .004) show = 0;
+    drift += dt; shared.time.value = drift;
+    for(const k in hl){ hl[k] += (hlGoal[k] - hl[k])*(1 - Math.exp(-dt*4)); if(Math.abs(hlGoal[k] - hl[k]) < .002) hl[k] = hlGoal[k]; }
+    const still = 1 - hl.stars;                                   // ý 6: các sao đứng yên trên thiên cầu
+    starRot += dt*.0035*still; milkyRot += dt*.0022*still;
+    stars.rotation.y = starRot; celSphere.rotation.y = starRot;
+    milky.children[0].rotation.y = milkyBand.rotation.y = milkyRot;
+    stars.material.size = 1.7*(1 + .6*hl.stars);
+    if(hl.stars > .01 && !hc) stars.material.opacity = .8 + .2*hl.stars;
+
+    const az = (cam.az+drag.az)*D, el = clamp(cam.el+drag.el, 8, 88)*D;
+    /* FOV dọc cố định: màn hẹp hơn 16:9 thì lùi camera; màn rộng hơn thì thấy thêm hai bên */
+    const r = cam.r * Math.max(1, (16/9)/(W/H));
+    camera.position.set(r*Math.cos(el)*Math.sin(az), r*Math.sin(el), r*Math.cos(el)*Math.cos(az));
+    camera.lookAt(0,0,0);
+    camera.setViewOffset(W, H, -cam.ox*U - cam.fx*W, -cam.oy*U - cam.fy*H, W, H);
+
+    earth.visible = show > 0;
+    earthMat.uniforms.alpha.value = show;
+    earth.scale.setScalar(es);
+    /* Ở mô hình địa tâm Trái Đất ĐỨNG YÊN (không tự quay) */
+    if(name === 'earth' || name === 'dawn'){ spin += dt*.05; if(name === 'earth') introT += dt; earthMat.uniforms.drift.value = (earthMat.uniforms.drift.value + dt*.0016) % 1; }
+    globe.rotation.y = spin + 1.9;
+    earthMat.uniforms.reveal.value = name === 'earth' ? clamp(introT/4, .02, 1) : 1;
+
+    motion += dt;
+    const vis = sys*show;
+    system.visible = vis > .01;
+    system.scale.setScalar(.82 + .18*sys);
+    shared.alpha.value = vis;
+    fadeMats.forEach(f => f.mat.opacity = f.base*vis);
+    /* độ sáng vòng quỹ đạo: ý 2 sáng tất cả; ý 4 vòng Mặt Trăng; ý 5 lần lượt từng vòng theo thứ tự từ Mặt Trời */
+    const cyc = (drift*.9) % 7.5;
+    const lineBoost = id => (hc ? 1.8 : 1)*(1 + 1.5*hl.orbits*(id === 'moon' ? 0 : 1) + 3.5*hl.moon*(id === 'moon' ? 1 : 0) + (id in ORDER ? 2.2*hl.order*Math.max(0, 1 - Math.abs(cyc - (ORDER[id] + .8))) : 0));
+    /* tiến độ biến hình: đi tới (3 s) hoặc lùi về (1,6 s); e theo nhịp từng thiên thể, bố cục lấy từ Layout.at */
+    if(mo.p !== mo.goal){
+      const fwd = mo.goal > mo.p, st = dt/(fwd ? MORPH_S : MORPH_BACK_S);
+      mo.p = fwd ? Math.min(mo.goal, mo.p + st) : Math.max(mo.goal, mo.p - st);
+    }
+    const L = lastL = Layout.at(Layout.stagger(mo.p), motion, mo.k), qE = L.earth;
+    bodies.forEach(o => {
+      const def = o.def, q = L[def.id], sc = q.r/def.r;
+      o.group.position.set(q.x, 0, q.z);
+      o.line.scale.setScalar(Math.max(sc, 1e-4)); o.line.visible = sc > .02;
+      if(def.id === 'moon') o.line.position.set(qE.x, 0, qE.z);              // vòng Mặt Trăng đi cùng Trái Đất
+      o.line.material.uniforms.head.value = q.a;
+      o.line.material.uniforms.boost.value = lineBoost(def.id);
+      o.line.material.uniforms.low.value = lerp(.30, .10, hl.orbits);
+      if(def.spin) o.mesh.rotation.y = def.spin*motion - .5;
+      if(def.id === 'sun'){ sunLocal.copy(o.group.position); o.group.scale.setScalar(1 + .3*sunPop*sunPop); }
+    });
+    sunPop = Math.max(0, sunPop - dt*1.3);
+    const sE = qE.r/Layout.HELIO.earth.r;
+    earthLine.scale.setScalar(Math.max(sE, 1e-4)); earthLine.visible = sE > .02;
+    earthLine.material.uniforms.head.value = qE.a; earthLine.material.uniforms.boost.value = lineBoost('earth'); earthLine.material.uniforms.low.value = lerp(.30, .10, hl.orbits);
+    earthLineAlpha.value = vis*clamp(sE*1.6, 0, 1);
+    earth.position.set(qE.x*system.scale.x, 0, qE.z*system.scale.x);           // Trái Đất rời tâm khi biến hình
+    if(name !== 'earth') spin += dt*.12*clamp(sE, 0, 1)*(1 + 5*hl.earth);                        // nhật tâm: Trái Đất tự quay quanh trục
+    sunRays.material.rotation = drift*.02;
+    system.updateMatrixWorld(true);
+    shared.sunPos.value.copy(sunLocal).applyMatrix4(system.matrixWorld);
+    const pulseK = 1 + .06*Math.sin(drift*3.4), hv = vis*(hc ? 1 : .92);
+    const mark = (m, obj, dia, w) => { m.visible = w*vis > .01; if(!m.visible) return; obj.getWorldPosition(m.position); m.scale.setScalar(dia*pulseK); m.material.opacity = w*hv; };
+    mark(markSun, sunBody.group, sunBody.def.size*system.scale.x*3.4, hl.sun);
+    mark(markEarth, earth, EARTH_R*earth.scale.x*2.7, hl.earth);
+    mark(markMoon, moonBody.group, moonBody.def.size*system.scale.x*5, hl.moon);
+    earthAxis.visible = hl.earth*vis > .01; earthAxis.material.opacity = hl.earth*hv;
+    celSphere.visible = hl.stars > .01; celSphere.material.opacity = .22*hl.stars*show;
+    sunLight.position.copy(shared.sunPos.value).lerp(EPI_LIGHT, epiW);     // S04 không có Mặt Trời: đèn cố định
+    bodies.forEach(o => { if(!o.sat) return;
+      o.group.getWorldPosition(o.sat.u.center.value);
+      o.tilt.getWorldQuaternion(sunTarget.q);
+      o.sat.u.axis.value.set(0,1,0).applyQuaternion(sunTarget.q);
+      o.sat.u.radius.value = o.def.size*system.scale.x;
+    });
+    /* Hướng nắng cho Trái Đất: S01 chiếu xiên từ phải; mô hình địa tâm thì từ chính Mặt Trời */
+    if(name === 'ptolemy' || name === 'shift' || name === 'helio') tmp2.copy(shared.sunPos.value).sub(earth.position).normalize(); else if(name === 'epi') tmp2.copy(EPI_LIGHT).normalize(); else if(name === 'dawn') tmp2.lerpVectors(DAWN0, DAWN1, dawn.w).normalize(); else tmp2.set(.86, .22, .46 - .9*(1-clamp(introT/7,0,1))).normalize();
+    earthMat.uniforms.sun.value.lerp(tmp2, 1 - Math.exp(-dt*3)).normalize();
+    /* S10: bình minh. w tiến dần tới mục tiêu; quầng + tia nắng ấm nằm sau rìa Trái Đất, phía có nắng */
+    gal.vis += ((name === 'galaxy' ? 1 : 0) - gal.vis)*(1 - Math.exp(-dt*2)); gal.orb += (gal.goal - gal.orb)*(1 - Math.exp(-dt*2.5));
+    galGroup.visible = gal.vis > .01;
+    if(galGroup.visible){
+      galGroup.rotation.y += dt*.06;                                  // quay chậm, nhánh xoắn kéo lê phía sau
+      galPts.material.opacity = gal.vis*(hc ? .95 : .85); galCore.material.opacity = gal.vis*(.6 + .1*Math.sin(drift*1.3)); galHaze.material.opacity = gal.vis*(CONFIG.lowFx ? .26 : .34)*(1 + .12*Math.sin(drift*.9));
+      galHalo.material.opacity = gal.vis*(.65 + .35*gal.orb)*(1 + .08*Math.sin(drift*2.6)); galHalo.userData.dot.material.opacity = gal.vis; galHalo.scale.setScalar(.95 + .5*gal.orb);
+      galOrbit.material.opacity = gal.vis*gal.orb*.42; galSpark.material.opacity = gal.vis*(.62 + .3*Math.sin(drift*2.1)); galSpark.material.size = (CONFIG.lowFx ? .16 : .2)*(1 + .25*Math.sin(drift*3.1));
+    }
+    dawn.w += (dawn.goal - dawn.w)*(1 - Math.exp(-dt*1.1)); dawn.vis += ((name === 'dawn' ? 1 : 0) - dawn.vis)*(1 - Math.exp(-dt*2.2));
+    dawnGlow.visible = dawnRays.visible = dawn.vis > .01;
+    if(dawnGlow.visible){
+      const rr = EARTH_R*earth.scale.x; camera.getWorldDirection(dawnV); tmp.copy(earthMat.uniforms.sun.value); tmp.addScaledVector(dawnV, -tmp.dot(dawnV)); if(tmp.lengthSq() < 1e-4) tmp.set(1,0,0).addScaledVector(dawnV, -dawnV.x); tmp.normalize().multiplyScalar(rr*1.02).addScaledVector(dawnV, rr*.7).add(earth.position);   // quầng đặt ở rìa phía có nắng, lùi ra sau Trái Đất
+      dawnGlow.position.copy(tmp); dawnRays.position.copy(tmp);
+      dawnGlow.scale.setScalar(rr*(4.6 + 1.6*dawn.w)); dawnRays.scale.setScalar(rr*(9 + 3*dawn.w)); dawnRays.material.rotation = drift*.03;
+      dawnGlow.material.opacity = dawn.vis*(.34 + .3*dawn.w); dawnRays.material.opacity = dawn.vis*(.07 + .15*dawn.w)*(CONFIG.lowFx ? .7 : 1);
+    }
+
+    epiTick(dt);
+    camera.updateMatrixWorld();
+    /* Mặt Trời vào tâm: sóng xung kích + bùng sáng (chỉ khi đi tới; lần nổ sáng thứ nhất trong hai lần của cả bài) */
+    if(mo.goal === 1 && !mo.flashed && mo.p >= Layout.SUN_ARRIVES){
+      mo.flashed = true; sunPop = 1;
+      const sun = bodies.find(o => o.def.id === 'sun'); sun.group.getWorldPosition(tmp); tmp.project(camera);
+      const x = (tmp.x+1)*W/2, y = (1-tmp.y)*H/2;
+      Fx.shock(x, y, {max:900}); Fx.burst(x, y, {n:80}); if(!CONFIG.lowFx) Fx.rays(x, y); Fx.flash('#FFF3D6', CONFIG.lowFx ? .3 : .45, 1000);
+    }
+    drawSky(dt);
+    renderer.render(scene, camera);
+    placeLabels();
+    return true;
+  }
+
+  /* Tên hành tinh: mặc định ẩn (phím G). Nhãn đè nhau thì đẩy xuống dưới */
+  function placeLabels(){
+    const vis = Math.max(namesOn ? 1 : 0, hl.order)*sys*show;          // ý 5 tự hiện tên theo thứ tự
+    if(vis < .05){ labels.forEach(L => L.el.style.opacity = 0); return; }
+    const f = (H/2)/Math.tan(FOV*D/2);
+    const list = labels.filter(L => !(L.moon && !namesOn)).map(L => {
+      if(!L.w){ L.w = L.el.offsetWidth || 120; L.h = L.el.offsetHeight || 30; }
+      L.obj.getWorldPosition(tmp);
+      const dist = tmp.distanceTo(camera.position), scale = L.obj === earth ? earth.scale.x : system.scale.x;
+      tmp.project(camera);
+      return {L, x:(tmp.x+1)*W/2, y:(1-tmp.y)*H/2 + L.radius*scale*f/dist + 6*U};
+    }).sort((a,b) => a.y - b.y);
+    list.forEach((it,i) => {
+      for(let guard=0; guard<8; guard++){
+        const hit = list.slice(0,i).find(o => Math.abs(o.x-it.x) < (o.L.w+it.L.w)/2 + 4 && Math.abs(o.y-it.y) < it.L.h);
+        if(!hit) break;
+        it.y = hit.y + it.L.h + 1;
+      }
+      it.L.el.style.opacity = vis.toFixed(2);
+      it.L.el.style.transform = `translate3d(${it.x.toFixed(1)}px,${it.y.toFixed(1)}px,0) translateX(-50%)`;
+    });
+  }
+
+  /* Kéo để xoay: chỉ trên vùng [data-orbit]; không bao giờ đổi slide */
+  $$('[data-orbit]').forEach(zone => {
+    let last = null;
+    zone.addEventListener('pointerdown', e => { if(e.button) return; last = [e.clientX, e.clientY]; zone.setPointerCapture(e.pointerId); zone.classList.add('dragging'); });
+    zone.addEventListener('pointermove', e => {
+      if(!last) return;
+      drag.az -= (e.clientX-last[0])/U*.22;
+      drag.el = clamp(drag.el + (e.clientY-last[1])/U*.18, 8-cam.el, 88-cam.el);
+      last = [e.clientX, e.clientY]; wake();
+    });
+    const end = () => { last = null; zone.classList.remove('dragging'); };
+    zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
+    zone.addEventListener('dblclick', () => { tween = {from:Object.assign({}, cam, {az:cam.az+drag.az, el:cam.el+drag.el}), to:CAMS.ptolemy, t:0, dur:.8, ease:easeIO}; drag.az = drag.el = 0; wake(); });
+  });
+
+  return {
+    init(){
+      if(!window.THREE){ missing('assets/vendor/three.min.js'); return; }
+      try{ tmp = new THREE.Vector3(); tmp2 = new THREE.Vector3(); sunLocal = new THREE.Vector3(); EPI_LIGHT = new THREE.Vector3(-6,9,10); DAWN0 = new THREE.Vector3(.66,.28,-.2); DAWN1 = new THREE.Vector3(.9,.22,.34); dawnV = new THREE.Vector3(); sunTarget = {q:new THREE.Quaternion()}; build(); }
+      catch(e){ ok = false; missing('WebGL không khởi tạo được (mô hình 3D bị tắt)'); console.warn(e); }
+    },
+    go, quality, tick, setTint, epiStep,
+    /* S04: bước 1 = biến hình tới nhật tâm; instant = vào slide hoặc lùi vào (hiện thẳng trạng thái của bước) */
+    shiftStep(step, instant){
+      const g = step >= 1 ? 1 : 0;
+      if(instant){ mo.p = mo.goal = g; mo.flashed = true; mo.k = Layout.wraps(motion); wake(); return; }
+      if(g === mo.goal) return;
+      if(mo.p <= 0 || mo.p >= 1) mo.k = Layout.wraps(motion);                 // chỉ chốt lại khi đang đứng yên; đảo chiều giữa chừng giữ k cũ
+      mo.goal = g; if(g === 1) mo.flashed = false; wake();
+    },
+    /* S05: step = 0..6; mỗi ý làm nổi một phần; instant = vào slide (hiện thẳng trạng thái của bước) */
+    helioStep(step, instant){ for(const k in HL_STEP) hlGoal[k] = step === HL_STEP[k] ? 1 : 0; if(instant) Object.assign(hl, hlGoal); wake(); },
+    helioState:() => ({hl:Object.assign({}, hl), goal:Object.assign({}, hlGoal)}),
+    /* S10: step >= 1 = Mặt Trời mọc; lần chuyển 0 → 1 (đi tới) là lần nổ sáng thứ hai của cả bài. instant = vào slide */
+    galaxyStep(step, instant){ gal.goal = step >= 1 ? 1 : 0; if(instant) gal.orb = gal.goal; wake(); },
+    dawnStep(step, instant){
+      const g = step >= 1 ? 1 : 0;
+      if(instant){ dawn.w = dawn.goal = g; wake(); return; }
+      if(g === dawn.goal) return; dawn.goal = g; wake();
+      if(g === 1 && ok){
+                Fx.flash('#FFE6BC', CONFIG.lowFx ? .3 : .5, 1200);
+      }
+    },
+    shiftState:() => ({p:mo.p, goal:mo.goal, L:lastL, earth:earth.position, sunDir:earthMat.uniforms.sun.value}),
+    epi:() => ep,
+    names(){ namesOn = !namesOn; wake(); },
+    namesOn:() => namesOn,
+    contrast(on){ hc = on; if(stars) stars.material.opacity = on ? .3 : .8; labels.forEach(L => L.w = 0); },
+    state:() => ({ok, name, show, sys, az:cam.az+drag.az, el:cam.el+drag.el, r:cam.r, namesOn}),
+    scene:() => scene
+  };
+})();
+
+/* ================= G. HOOKS: khoảnh khắc riêng, đăng kí theo data-hook (không dùng số thứ tự) ================= */
+const Hooks = {};
+
+/* S01: số bạn giơ tay (S10 sẽ đọc lại bằng Store.get('hands')) */
+(() => {
+  const input = $('#handCount');
+  input.value = Store.get('hands');
+  /* ô chỉ hiện sau khi bấm E; để trống thì ẩn lại */
+  input.addEventListener('blur', () => { if(!input.value) input.parentElement.classList.remove('open'); });
+  input.addEventListener('input', () => { input.value = input.value.replace(/\D/g,''); Store.set('hands', input.value); });
+})();
+
+/* Slide ẩn: liệt kê nguồn từ PROVENANCE */
+(() => {
+  const list = $('#srcList'), add = (tag, text) => { const e = document.createElement(tag); e.textContent = text; list.append(e); };
+  add('h3', 'SÁCH GIÁO KHOA'); add('div', TEXTBOOK);
+  Object.entries(PROVENANCE).forEach(([id, p]) => { if(!p.sources.length) return; add('h3', `${id} · ${p.type}`); p.sources.forEach(x => add('div', x)); });
+  add('h3', 'PHẦN MỀM'); add('div', 'Three.js (giấy phép MIT) · Font Inter (SIL Open Font License)');
+})();
+
+/* S04: bước 1 = biến hình sang nhật tâm; vào slide (dir 0) thì hiện thẳng trạng thái của bước */
+/* S09: bước 1 = làm nổi Mặt Trời và vòng quỹ đạo quanh tâm Ngân Hà */
+Hooks.galaxy = { step(el, st, dir){ Space.galaxyStep(st, dir === 0); } };
+
+/* S10: bước 1 Mặt Trời mọc (+ nổ sáng), 2 và 3 các dòng chữ, 4 tắt dần về đen. Dòng giơ tay đọc Store.get('hands') mỗi lần vào slide. */
+Hooks.end = (() => {
+  const fade = $('#endFade'), hands = $('#endHands'), cv = $('#endCv'), ctx = cv && cv.getContext ? cv.getContext('2d') : null; let live = false, step = 0;
+  /* Nền S10 dựng bằng mã: Mặt Trời chuyển động trong không gian (hệ quy chiếu gắn với Ngân Hà), các hành tinh vẽ đường xoắn quanh đường đi của nó.
+     Chu kỳ, bán kính và tốc độ KHÔNG theo tỉ lệ thật (vòng lặp được phóng đại để nhìn thấy). Mặt phẳng quỹ đạo nghiêng khoảng 60° so với hướng đi. */
+  const TAU = Math.PI*2, V = .5, STEP = 1/40, TILT = 62*Math.PI/180;
+  const nrm = [Math.cos(TILT), Math.sin(TILT), 0], E1 = [0, 0, 1], E2 = [nrm[1]*E1[2] - nrm[2]*E1[1], nrm[2]*E1[0] - nrm[0]*E1[2], nrm[0]*E1[1] - nrm[1]*E1[0]];
+  const PL = [['mercury',.17,.9,'170,190,230'], ['venus',.27,1.5,'200,220,255'], ['earth',.39,2.2,'110,170,255'], ['mars',.53,3.2,'255,150,130'], ['jupiter',.95,6,'150,190,255'], ['saturn',1.35,9,'190,200,255'], ['uranus',1.8,14,'120,220,255'], ['neptune',2.3,19,'90,140,255']]
+    .map(([id, R, P, c], i) => ({id, R, w:TAU/P, c, ph:i*1.9, cap:Math.round(40*Math.min(11, Math.max(4, P*1.3))), buf:null, n:0, h:0}));
+  const DUST = Array.from({length:70}, () => ({x:(Math.random() - .3)*14, y:(Math.random() - .5)*5, z:(Math.random() - .5)*7, s:.6 + Math.random()*1.2}));
+  let t = 0, acc = 0, W = 0, H = 0, dpr = 1;
+  const planetAt = (q, tt) => { const a = q.w*tt + q.ph, c = Math.cos(a)*q.R, d = Math.sin(a)*q.R; return [V*tt + c*E1[0] + d*E2[0], c*E1[1] + d*E2[1], c*E1[2] + d*E2[2]]; };
+  function reset(){ t = 0; acc = 0; PL.forEach(q => { q.buf = new Float32Array(q.cap*3); q.n = 0; q.h = 0; }); }
+  function sample(){ PL.forEach(q => { const p = planetAt(q, t); q.buf.set(p, q.h*3); q.h = (q.h + 1) % q.cap; if(q.n < q.cap) q.n++; }); }
+  function tick(dt){
+    if(!live) return false;
+    const w = cv.clientWidth, h = cv.clientHeight; if(!w || !h || !ctx) return true;
+    dt = Math.min(dt, .05); const low = CONFIG.lowFx; dpr = Math.min(window.devicePixelRatio || 1, low ? 1 : 1.5);
+    const bw = Math.round(w*dpr), bh = Math.round(h*dpr); if(cv.width !== bw || cv.height !== bh){ cv.width = bw; cv.height = bh; } W = bw; H = bh;
+    acc += dt; while(acc >= STEP){ acc -= STEP; t += STEP; sample(); }
+    const tt = t + acc, sx = V*tt, yaw = .3 + .28*Math.sin(tt*.13), pit = .62 + .3*Math.sin(tt*.09 + 1), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
+    const DZ = 4.2, F = H*.78, cx = W*.7, cyy = H*.44;
+    const prj = (x, y, z) => { x -= sx; const x1 = x*cy_ + z*sy_, z1 = -x*sy_ + z*cy_, y2 = y*cp - z1*sp, z2 = y*sp + z1*cp, d = DZ + z2; return d < .5 ? null : [cx + F*x1/d, cyy - F*y2/d, d]; };
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    /* bụi sao trôi ngược chiều chuyển động: cảm giác tốc độ */
+    DUST.forEach(o => { let x = o.x - tt*V*1.15; x = ((x + 4) % 14 + 14) % 14 - 4 + sx; const q = prj(x, o.y, o.z); if(q){ ctx.fillStyle = `rgba(190,210,255,${Math.min(.8, .9/q[2])})`; ctx.beginPath(); ctx.arc(q[0], q[1], o.s*dpr*(2.4/q[2]), 0, TAU); ctx.fill(); } });
+    /* vệt vàng của Mặt Trời */
+    const s0 = prj(sx, 0, 0), s1 = prj(sx - 7, 0, 0);
+    if(s0 && s1){ const g = ctx.createLinearGradient(s0[0], s0[1], s1[0], s1[1]); g.addColorStop(0, 'rgba(255,236,170,.85)'); g.addColorStop(.35, 'rgba(255,200,110,.35)'); g.addColorStop(1, 'rgba(255,170,80,0)');
+      ctx.strokeStyle = g; ctx.lineWidth = 7*dpr; ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke(); ctx.lineWidth = 2.2*dpr; ctx.strokeStyle = g; ctx.stroke(); }
+    /* đường đi các hành tinh: sáng nhất ở đầu, mờ dần ở đuôi */
+    const BANDS = low ? 5 : 9;
+    PL.forEach(q => {
+      const pts = []; for(let k = 0; k < q.n; k++){ const i = (q.h - q.n + k + q.cap) % q.cap; pts.push(prj(q.buf[i*3], q.buf[i*3 + 1], q.buf[i*3 + 2])); }
+      const hp = planetAt(q, tt), hq = prj(hp[0], hp[1], hp[2]); pts.push(hq);
+      const per = Math.max(2, Math.ceil(pts.length/BANDS));
+      for(let b = 0; b < BANDS; b++){
+        const a0 = b*per, a1 = Math.min(pts.length - 1, (b + 1)*per); if(a0 >= pts.length - 1) break;
+        const k = (b + 1)/BANDS, al = Math.pow(k, 1.7);
+        const run = () => { ctx.beginPath(); let pen = false; for(let j = a0; j <= a1; j++){ const p = pts[j]; if(!p){ pen = false; continue; } if(pen) ctx.lineTo(p[0], p[1]); else { ctx.moveTo(p[0], p[1]); pen = true; } } ctx.stroke(); };
+        if(!low){ ctx.strokeStyle = `rgba(${q.c},${.16*al})`; ctx.lineWidth = (7 + 5*k)*dpr; run(); }
+        ctx.strokeStyle = `rgba(${q.c},${.85*al})`; ctx.lineWidth = (1.1 + 1.5*k)*dpr; run();
+      }
+      if(hq){ const r = (3.2 + 1.6*(q.R > .9))*dpr*(3.2/hq[2]); const g = ctx.createRadialGradient(hq[0], hq[1], 0, hq[0], hq[1], r*4); g.addColorStop(0, `rgba(${q.c},.9)`); g.addColorStop(1, `rgba(${q.c},0)`); ctx.fillStyle = g; ctx.fillRect(hq[0] - r*4, hq[1] - r*4, r*8, r*8); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(hq[0], hq[1], r*.7, 0, TAU); ctx.fill(); }
+    });
+    /* Mặt Trời */
+    if(s0){ const r = 15*dpr*(4.2/s0[2]), g = ctx.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], r*4.5); g.addColorStop(0, 'rgba(255,248,215,1)'); g.addColorStop(.18, 'rgba(255,214,120,.9)'); g.addColorStop(.5, 'rgba(255,170,70,.25)'); g.addColorStop(1, 'rgba(255,140,50,0)'); ctx.fillStyle = g; ctx.fillRect(s0[0] - r*4.5, s0[1] - r*4.5, r*9, r*9); ctx.fillStyle = 'rgba(255,252,235,1)'; ctx.beginPath(); ctx.arc(s0[0], s0[1], r*.85, 0, TAU); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over';
+    return true;
+  }
+  return {
+    enter(){ live = true; reset(); Loop.add(tick); if(hands){ const n = Store.get('hands'); hands.textContent = n ? `Lúc đầu có ${n} bạn giơ tay` : ''; hands.hidden = !n; } },
+    step(el, s, dir){ step = s; Space.dawnStep(s, dir === 0); if(fade) fade.classList.toggle('on', s >= 4); if(cv) cv.classList.toggle('on', s >= 1); },
+    leave(){ live = false; if(fade) fade.classList.remove('on'); if(cv) cv.classList.remove('on'); }
+  };
+})();
+
+/* S08: bốn sơ đồ 2D, mỗi bước một sơ đồ (bước 0 chỉ có chữ). 1 elip Kepler; 2 Mặt Trời quanh tâm Ngân Hà; 3 sao trôi ở các độ sâu khác nhau; 4 thị sai (dịch chuyển BIỂU KIẾN do Trái Đất đổi chỗ). */
+Hooks.limits = (() => {
+  const cv = $('#limCv'); if(!cv) return {};
+  const ctx = cv.getContext('2d'), box = cv.parentElement, TAU = Math.PI*2, C = 340;
+  let live = false, step = 0, clock = 0, acc = '#FFD27A', n = 0; const al = [0,0,0,0];
+  let sd = 5; const rnd = () => (sd = (sd*16807) % 2147483647)/2147483647;
+  /* 1. elip Kepler: Mặt Trời ở tiêu điểm, hành tinh theo phương trình Kepler (nhanh ở cận nhật), chấm cách đều THỜI GIAN, hai quạt diện tích bằng nhau */
+  const EC = .62, A1 = 250, B1 = A1*Math.sqrt(1 - EC*EC), C1 = A1*EC, CX1 = 340 - 0, PER = 10;
+  const kep = M => { let E = M; for(let i = 0; i < 7; i++) E = M + EC*Math.sin(E); return E; };
+  const kp = M => { const E = kep(M); return [CX1 + A1*Math.cos(E), C - B1*Math.sin(E)]; };
+  const sun1 = [CX1 + C1, C];
+  function d1(){
+    ctx.strokeStyle = 'rgba(190,205,255,.55)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(CX1, C, A1, B1, 0, 0, TAU); ctx.stroke();
+    const M = clock/PER*TAU, wedge = (m0, a) => { ctx.fillStyle = acc; ctx.globalAlpha *= a; ctx.beginPath(); ctx.moveTo(sun1[0], sun1[1]); for(let j = 0; j <= 8; j++){ const q = kp(m0 + j/8*TAU/16); ctx.lineTo(q[0], q[1]); } ctx.closePath(); ctx.fill(); ctx.globalAlpha /= a; };
+    wedge(M - TAU/16, .38); wedge(M + Math.PI - TAU/16, .2);
+    for(let k = 0; k < 16; k++){ const q = kp(k*TAU/16); ctx.fillStyle = 'rgba(210,225,255,.7)'; ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, TAU); ctx.fill(); }
+    const g = ctx.createRadialGradient(sun1[0], sun1[1], 0, sun1[0], sun1[1], 46); g.addColorStop(0, 'rgba(255,200,90,.7)'); g.addColorStop(1, 'rgba(255,200,90,0)'); ctx.fillStyle = g; ctx.fillRect(sun1[0] - 46, sun1[1] - 46, 92, 92);
+    ctx.fillStyle = '#FFC857'; ctx.beginPath(); ctx.arc(sun1[0], sun1[1], 12, 0, TAU); ctx.fill();
+    const p = kp(M); ctx.fillStyle = '#6FA8FF'; ctx.beginPath(); ctx.arc(p[0], p[1], 8, 0, TAU); ctx.fill();
+  }
+  /* 2. Ngân Hà dạng biểu tượng (nhìn nghiêng) + Mặt Trời đi trên quỹ đạo quanh tâm, mũi tên chỉ chiều */
+  const ARMS = Array.from({length:520}, (_, i) => { const j = (i >> 1)/260, a = (i & 1)*Math.PI + 4.4*j + (rnd() - .5)*.35, r = 26 + 214*j + (rnd() - .5)*18; return {a, r, s:.8 + rnd()*1.6, o:.25 + .55*(1 - j*.6)}; });
+  const TL = .5, RS = 126;
+  function d2(){
+    const g = clock*.2;
+    ARMS.forEach(o => { const a = o.a + g; ctx.fillStyle = `rgba(190,205,255,${o.o})`; ctx.fillRect(C + Math.cos(a)*o.r - o.s/2, C + Math.sin(a)*o.r*TL - o.s/2, o.s, o.s); });
+    const core = ctx.createRadialGradient(C, C, 0, C, C, 56); core.addColorStop(0, 'rgba(255,236,190,.95)'); core.addColorStop(1, 'rgba(255,200,120,0)'); ctx.fillStyle = core; ctx.fillRect(C - 60, C - 60, 120, 120);
+    ctx.setLineDash([7, 7]); ctx.strokeStyle = 'rgba(255,214,140,.55)'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.ellipse(C, C, RS, RS*TL, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    const f = clock*.55, x = C + Math.cos(f)*RS, y = C + Math.sin(f)*RS*TL, tx = -Math.sin(f)*RS, ty = Math.cos(f)*RS*TL, tl = Math.hypot(tx, ty) || 1, ux = tx/tl, uy = ty/tl;
+    const sg = ctx.createRadialGradient(x, y, 0, x, y, 30); sg.addColorStop(0, 'rgba(255,200,90,.85)'); sg.addColorStop(1, 'rgba(255,200,90,0)'); ctx.fillStyle = sg; ctx.fillRect(x - 30, y - 30, 60, 60);
+    ctx.fillStyle = '#FFC857'; ctx.beginPath(); ctx.arc(x, y, 7, 0, TAU); ctx.fill();
+    ctx.fillStyle = acc; ctx.beginPath(); ctx.moveTo(x + ux*34, y + uy*34); ctx.lineTo(x + ux*18 - uy*8, y + uy*18 + ux*8); ctx.lineTo(x + ux*18 + uy*8, y + uy*18 - ux*8); ctx.closePath(); ctx.fill();   // chiều chuyển động
+  }
+  /* 3. mảng bầu trời "tua nhanh": sao xa gần như đứng yên và nhấp nháy; vài sao gần trôi chậm cùng một hướng chung, mỗi sao để lại vệt chấm mờ dần (các vị trí cũ). Không có vệt sáng kiểu sao băng. */
+  const P3 = {x:60, y:70, w:560, h:540}, DIR3 = -.28;
+  const FAR3 = Array.from({length:90}, () => ({x:P3.x + 10 + rnd()*(P3.w - 20), y:P3.y + 56 + rnd()*(P3.h - 70), r:.7 + rnd()*1.1, f:.5 + rnd()*1.6, p:rnd()*TAU, a:.3 + rnd()*.45}));
+  const NEAR3 = Array.from({length:20}, (_, i) => { const z = rnd(), sp = 7 + 17*(1 - z)*(1 - z) + rnd()*3, an = DIR3 + (rnd() - .5)*.9, hue = [[255,226,170],[255,246,226],[196,222,255],[255,200,150]][i & 3];
+    return {x:P3.x + 20 + rnd()*(P3.w - 40), y:P3.y + 70 + rnd()*(P3.h - 100), vx:sp*Math.cos(an), vy:sp*Math.sin(an), r:2 + 2.8*(1 - z), c:hue, h:[], tt:rnd()*.4}; });
+  function d3(dt){
+    const rr = (c, a) => { ctx.beginPath(); ctx.roundRect ? ctx.roundRect(P3.x, P3.y, P3.w, P3.h, 22) : ctx.rect(P3.x, P3.y, P3.w, P3.h); };
+    ctx.fillStyle = 'rgba(4,9,22,.8)'; ctx.strokeStyle = 'rgba(190,205,255,.5)'; ctx.lineWidth = 2; rr(); ctx.fill(); ctx.stroke();
+    ctx.font = '600 22px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(225,232,255,.9)'; ctx.fillText('Bầu trời, tua nhanh hàng chục nghìn năm', P3.x + P3.w/2, P3.y + 36);
+    ctx.save(); rr(); ctx.clip();
+    FAR3.forEach(o => { ctx.fillStyle = `rgba(215,228,255,${o.a*(.65 + .35*Math.sin(clock*o.f + o.p))})`; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, TAU); ctx.fill(); });
+    NEAR3.forEach(o => {
+      o.x += o.vx*dt; o.y += o.vy*dt; o.tt += dt;
+      if(o.tt > .45){ o.tt = 0; o.h.push(o.x, o.y); if(o.h.length > 34) o.h.splice(0, 2); }
+      if(o.x < P3.x - 10 || o.y < P3.y + 44 || o.y > P3.y + P3.h + 10){ o.x = P3.x + P3.w + 6 - rnd()*30; o.y = P3.y + 70 + rnd()*(P3.h - 100); o.h.length = 0; }
+      const edge = clamp(Math.min(o.x - P3.x, P3.x + P3.w - o.x)/60, 0, 1);
+      for(let j = 0; j < o.h.length; j += 2){ const k = (j/2 + 1)/(o.h.length/2 + 1); ctx.fillStyle = `rgba(${o.c[0]},${o.c[1]},${o.c[2]},${.55*k*edge})`; ctx.beginPath(); ctx.arc(o.h[j], o.h[j + 1], o.r*(.25 + .55*k), 0, TAU); ctx.fill(); }
+      const g = ctx.createRadialGradient(o.x, o.y, 0, o.x, o.y, o.r*4.5), cc = o.c.join(','); g.addColorStop(0, `rgba(${cc},${.7*edge})`); g.addColorStop(1, `rgba(${cc},0)`);
+      ctx.fillStyle = g; ctx.fillRect(o.x - o.r*4.5, o.y - o.r*4.5, o.r*9, o.r*9);
+      ctx.fillStyle = `rgba(255,255,255,${.95*edge})`; ctx.beginPath(); ctx.arc(o.x, o.y, o.r*.8, 0, TAU); ctx.fill();
+    });
+    ctx.restore();
+  }
+  /* 4. thị sai: trên là quỹ đạo Trái Đất (nhìn từ trên xuống) và ngôi sao gần; dưới là bầu trời, ngôi sao gần dịch trên nền sao xa. Độ lớn phóng đại rất nhiều. */
+  const SUN4 = [C, 228], R4 = 100, STAR4 = [C, 34], PY = 392, PH = 268, PX = 60, PW = 560, BG = Array.from({length:46}, () => ({x:PX + 20 + rnd()*(PW - 40), y:PY + 62 + rnd()*(PH - 80), r:.9 + rnd()*1.6}));
+  const appX = E => 340 + Math.atan2(STAR4[0] - E[0], E[1] - STAR4[1])/.48*215;            // vị trí biểu kiến trên nền sao xa (phóng đại)
+  function d4(){
+    ctx.strokeStyle = 'rgba(190,205,255,.45)'; ctx.lineWidth = 1.8; ctx.setLineDash([6, 6]); ctx.beginPath(); ctx.arc(SUN4[0], SUN4[1], R4, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#FFC857'; ctx.beginPath(); ctx.arc(SUN4[0], SUN4[1], 14, 0, TAU); ctx.fill();
+    const psi = clock*.34, pt = a => [SUN4[0] + Math.cos(a)*R4, SUN4[1] - Math.sin(a)*R4], E = pt(psi);
+    [0, Math.PI].forEach(a => { const g = pt(a); ctx.strokeStyle = 'rgba(190,205,255,.35)'; ctx.setLineDash([5, 6]); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(g[0], g[1]); ctx.lineTo(STAR4[0], STAR4[1]); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = 'rgba(111,168,255,.4)'; ctx.beginPath(); ctx.arc(g[0], g[1], 8, 0, TAU); ctx.fill(); });
+    ctx.strokeStyle = acc; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(E[0], E[1]); ctx.lineTo(STAR4[0], STAR4[1]); ctx.stroke();
+    ctx.fillStyle = '#6FA8FF'; ctx.beginPath(); ctx.arc(E[0], E[1], 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#FFF3D0'; ctx.beginPath(); ctx.arc(STAR4[0], STAR4[1], 10, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(4,9,22,.82)'; ctx.strokeStyle = 'rgba(190,205,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(PX, PY, PW, PH, 20) : ctx.rect(PX, PY, PW, PH); ctx.fill(); ctx.stroke();
+    ctx.font = '600 22px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(225,232,255,.9)'; ctx.fillText('Bầu trời nhìn từ Trái Đất', PX + PW/2, PY + 36);
+    BG.forEach(o => { ctx.fillStyle = 'rgba(210,225,255,.7)'; ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, TAU); ctx.fill(); });
+    const Y = PY + 160;
+    ctx.strokeStyle = 'rgba(255,214,140,.28)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(appX(pt(0)), Y); ctx.lineTo(appX(pt(Math.PI)), Y); ctx.stroke();
+    [0, Math.PI].forEach(a => { const x = appX(pt(a)); ctx.strokeStyle = 'rgba(255,243,208,.4)'; ctx.setLineDash([3, 4]); ctx.beginPath(); ctx.arc(x, Y, 11, 0, TAU); ctx.stroke(); ctx.setLineDash([]); });
+    for(let k = 14; k >= 1; k--){ const x = appX(pt(psi - k*.045)), a = (1 - k/15)*.5; ctx.fillStyle = `rgba(255,236,180,${a})`; ctx.beginPath(); ctx.arc(x, Y, 6.5*(1 - k/22), 0, TAU); ctx.fill(); }   // vệt ngắn phía sau
+    const X = appX(E), sg = ctx.createRadialGradient(X, Y, 0, X, Y, 32); sg.addColorStop(0, 'rgba(255,243,208,.95)'); sg.addColorStop(1, 'rgba(255,243,208,0)'); ctx.fillStyle = sg; ctx.fillRect(X - 32, Y - 32, 64, 64);
+    ctx.fillStyle = '#FFF3D0'; ctx.beginPath(); ctx.arc(X, Y, 8.5, 0, TAU); ctx.fill();
+  }
+  function tick(dt){
+    if(!live) return false;
+    const w = box.clientWidth, h = box.clientHeight; if(!w || !h) return true;
+    clock += dt; if((n++ & 31) === 0) acc = (getComputedStyle(box).getPropertyValue('--acc') || '').trim() || '#FFD27A';
+    const k = 1 - Math.exp(-dt*4); for(let i = 0; i < 4; i++) al[i] += ((step === i + 1 ? 1 : 0) - al[i])*k;
+    const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.lowFx ? 1 : 1.5), bw = Math.round(w*dpr), bh = Math.round(h*dpr);
+    if(cv.width !== bw || cv.height !== bh){ cv.width = bw; cv.height = bh; }
+    ctx.setTransform(bw/680, 0, 0, bh/680, 0, 0); ctx.clearRect(0, 0, 680, 680);
+    [d1, d2, d3, d4].forEach((f, i) => { if(al[i] < .01) return; ctx.globalAlpha = al[i]; f(dt); });
+    ctx.globalAlpha = 1; return true;
+  }
+  return {
+    enter(){ live = true; Loop.add(tick); },
+    step(el, s, dir){ step = s; if(dir === 0) for(let i = 0; i < 4; i++) al[i] = s === i + 1 ? 1 : 0; },
+    leave(){ live = false; }
+  };
+})();
+
+/* S07: hai sơ đồ 2D (địa tâm | nhật tâm) từ cùng dữ liệu Layout. Bước 1 sáng tâm; 2 làm nổi Trái Đất (nhật tâm: tự quay); 3 làm nổi Mặt Trăng. Phím G hiện tên. */
+Hooks.models = (() => {
+  const cvL = $('#modelsL'), cvR = $('#modelsR'); if(!cvL || !cvR) return {};
+  const ctxs = [cvL.getContext('2d'), cvR.getContext('2d')], boxes = [cvL.parentElement, cvR.parentElement], TAU = Math.PI*2, CX = 320, CY = 322, SC = 36;
+  const B = {sun:['#FFD21F',17,'Mặt Trời'], mercury:['#9A9A9A',6,'Thủy tinh'], venus:['#F6EAC0',8.5,'Kim tinh'], earth:['#3F86FF',10.5,'Trái Đất'], moon:['#D8D8D8',5.2,'Mặt Trăng'], mars:['#E0432A',7.2,'Hỏa tinh'], jupiter:['#C9A06A',13.5,'Mộc tinh'], saturn:['#E8B93C',11.5,'Thổ tinh']};
+  const K = Layout.wraps(0), HEAD = ['Hệ địa tâm', 'Hệ nhật tâm'], ORB = [['moon','mercury','venus','sun','mars','jupiter','saturn'], ['mercury','venus','earth','mars','jupiter','saturn']];
+  let live = false, step = 0, t = 0, clock = 0, acc = '#FFD27A', n = 0; const hl = {center:0, earth:0, moon:0};
+  function diagram(i, cx, ctx, L){
+    const e = i, data = e ? Layout.HELIO : Layout.GEO, scr = q => [CX + q.x*SC, CY + q.z*SC], me = scr(L.earth);
+    ctx.lineWidth = 1.2;
+    ORB[i].forEach(id => { const c = id === 'moon' ? me : [CX, CY], hot = id === 'moon' ? hl.moon : 0, r = data[id].r*SC;
+      ctx.strokeStyle = `rgba(205,218,255,${.5 + .45*hot})`; ctx.lineWidth = 1.8 + 1.8*hot; ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, TAU); ctx.stroke(); });
+    /* vệt mờ dần phía sau mỗi thiên thể (đúng quỹ đạo, ngược chiều chuyển động) */
+    const trail = (id, q, c) => { const col = B[id][0], r = q.r*SC; if(!r) return; for(let j = 0; j < 22; j++){ const a0 = q.a - j*.045*(id === 'moon' ? 3 : 1.4/Math.max(.6, q.r*.5)), a1 = a0 - .045*(id === 'moon' ? 3 : 1.4/Math.max(.6, q.r*.5));
+      ctx.strokeStyle = col; ctx.globalAlpha = .5*(1 - j/22); ctx.lineWidth = B[id][1]*(.9 - .6*j/22); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(c[0] + r*Math.cos(a0), c[1] - r*Math.sin(a0)); ctx.lineTo(c[0] + r*Math.cos(a1), c[1] - r*Math.sin(a1)); ctx.stroke(); } ctx.globalAlpha = 1; ctx.lineCap = 'butt'; };
+    ['mercury','venus','mars','jupiter','saturn'].forEach(id => trail(id, L[id], [CX, CY]));
+    if(!e) trail('sun', L.sun, [CX, CY]); else trail('earth', L.earth, [CX, CY]);
+    trail('moon', L.moon, me);
+    const halo = (p, col, r, a) => { const g = ctx.createRadialGradient(p[0], p[1], 0, p[0], p[1], r); g.addColorStop(0, col.replace(')', `,${a})`).replace('rgb', 'rgba')); g.addColorStop(1, col.replace(')', ',0)').replace('rgb', 'rgba')); ctx.fillStyle = g; ctx.fillRect(p[0] - r, p[1] - r, r*2, r*2); };
+    const pulse = 1 + .08*Math.sin(clock*2.2);
+    halo(scr(L.sun), 'rgb(255,200,60)', (e ? 70 : 52)*pulse, e ? .55 : .35);
+    halo(scr(L.earth), 'rgb(80,140,255)', 40, e ? .3 : .5);
+    ['mars','jupiter','saturn','venus'].forEach(id => halo(scr(L[id]), 'rgb(' + parseInt(B[id][0].slice(1,3),16) + ',' + parseInt(B[id][0].slice(3,5),16) + ',' + parseInt(B[id][0].slice(5,7),16) + ')', B[id][1]*3.2, .28));
+    const dot = (id, q) => { const p = scr(q), [col, r] = B[id]; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(p[0] - r*.3, p[1] - r*.3, r*.38, 0, TAU); ctx.fill(); return p; };
+    const ids = ['sun','mercury','venus','mars','jupiter','saturn'];
+    ids.forEach(id => { if(id === 'saturn'){ const p = scr(L.saturn); ctx.strokeStyle = 'rgba(229,210,160,.7)'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(p[0], p[1], 19, 6.5, -.3, 0, TAU); ctx.stroke(); } dot(id, L[id]); });
+    const pe = dot('earth', L.earth), pm = dot('moon', L.moon);
+    const ring = (p, r, a) => { if(a < .01) return; ctx.strokeStyle = acc; ctx.globalAlpha = a; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, TAU); ctx.stroke(); const ph = (clock*.9) % 1; ctx.globalAlpha = a*(1 - ph)*.7; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4 + ph*26, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; };
+    const centre = e ? scr(L.sun) : pe, g = ctx.createRadialGradient(centre[0], centre[1], 0, centre[0], centre[1], 56);
+    if(hl.center > .01){ g.addColorStop(0, acc); g.addColorStop(1, 'rgba(255,200,100,0)'); ctx.globalAlpha = .55*hl.center; ctx.fillStyle = g; ctx.fillRect(centre[0] - 60, centre[1] - 60, 120, 120); ctx.globalAlpha = 1; ring(centre, 30, hl.center); }
+    ring(pe, 20, hl.earth); ring(pm, 13, hl.moon);
+    if(e && hl.earth > .01){ ctx.strokeStyle = acc; ctx.globalAlpha = hl.earth; ctx.lineWidth = 2.2; const a = clock*2.4; ctx.beginPath(); ctx.moveTo(pe[0], pe[1]); ctx.lineTo(pe[0] + Math.cos(a)*14, pe[1] + Math.sin(a)*14); ctx.stroke(); ctx.globalAlpha = 1; }   // tự quay
+    ctx.font = '600 26px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(235,240,255,.92)'; ctx.fillText(HEAD[i], CX, 40);
+    if(Space.namesOn()){ ctx.font = '600 17px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.9)'; Object.keys(B).forEach(id => { const p = scr(L[id]); ctx.fillText(B[id][2], p[0], p[1] - B[id][1] - 7); }); }
+  }
+  function tick(dt){
+    if(!live) return false;
+    t += dt; clock += dt; if((n++ & 31) === 0) acc = (getComputedStyle(boxes[0]).getPropertyValue('--acc') || '').trim() || '#FFD27A';
+    const goal = {center:step === 1 ? 1 : 0, earth:step === 2 ? 1 : 0, moon:step === 3 ? 1 : 0}, k = 1 - Math.exp(-dt*4);
+    for(const key in hl) hl[key] += (goal[key] - hl[key])*k;
+    const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.lowFx ? 1 : 1.5);
+    for(let i = 0; i < 2; i++){
+      const cv = i ? cvR : cvL, w = boxes[i].clientWidth, h = boxes[i].clientHeight; if(!w || !h) continue;
+      const bw = Math.round(w*dpr), bh = Math.round(h*dpr); if(cv.width !== bw || cv.height !== bh){ cv.width = bw; cv.height = bh; }
+      const ctx = ctxs[i]; ctx.setTransform(bw/640, 0, 0, bh/640, 0, 0); ctx.clearRect(0, 0, 640, 640);
+      diagram(i, 0, ctx, Layout.at(i, t, K));
+    }
+    return true;
+  }
+  return {
+    enter(){ live = true; Loop.add(tick); },
+    step(el, s, dir){ step = s; if(dir === 0){ hl.center = s === 1 ? 1 : 0; hl.earth = s === 2 ? 1 : 0; hl.moon = s === 3 ? 1 : 0; } },
+    leave(){ live = false; }
+  };
+})();
+
+/* S06: ống kính thiên văn tròn. Bước 0 Mộc tinh; 1 bốn vệ tinh hiện ra; 2 quỹ đạo + quay nhanh hơn; 3 vòng ống kính sáng lên. Phím G hiện tên. */
+Hooks.scope = (() => {
+  const cv = $('#scopeCv'); if(!cv) return {};
+  const ctx = cv.getContext('2d'), box = cv.parentElement, TAU = Math.PI*2, C = 360, JR = 78, TILT = Math.sin(8*Math.PI/180);
+  /* chu kỳ (ngày) thật; d = khoảng cách vẽ (nén); r = cỡ chấm vẽ; ph = pha ban đầu */
+  const MOONS = [
+    {n:'Io', P:1.769, d:104, r:10.5, c:'255,196,90', ph:1.1}, {n:'Europa', P:3.551, d:152, r:10, c:'244,234,208', ph:3.7},
+    {n:'Ganymede', P:7.155, d:204, r:13.5, c:'166,148,130', ph:.5}, {n:'Callisto', P:16.69, d:252, r:12.5, c:'122,120,118', ph:5.3}
+  ];
+  let sd = 11; const rnd = () => (sd = (sd*16807) % 2147483647)/2147483647;
+  const STARS = Array.from({length:120}, () => { const a = rnd()*TAU, r = Math.sqrt(rnd())*350; return {x:C + Math.cos(a)*r, y:C + Math.sin(a)*r, s:.5 + rnd()*rnd()*2, a:.25 + rnd()*.6, f:.6 + rnd()*1.8, p:rnd()*TAU}; });
+  let jup = null, live = false, step = 0, t = 0, clock = 0, spd = .35, aM = 0, aO = 0, zm = .6;
+  const LX = -.34, LY = .2, LZ = Math.sqrt(1 - LX*LX - LY*LY);          // hướng tới Mặt Trời (góc pha nhỏ: đĩa gần tròn, sẫm dần về phía phải)
+  /* Mộc tinh: lấy bản đồ đới/đai của Tex.body.jupiter, chiếu lên đĩa có tối viền (làm một lần) */
+  function buildJupiter(){
+    const S = 256, tex = Tex.body.jupiter(512, 256, 5).color, src = tex.getContext('2d').getImageData(0, 0, 512, 256).data;
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const x = c.getContext('2d'), img = x.createImageData(S, S), d = img.data;
+    for(let j=0;j<S;j++) for(let i=0;i<S;i++){
+      const nx = (i+.5)/S*2-1, ny = 1-(j+.5)/S*2, r2 = nx*nx + ny*ny; if(r2 >= 1) continue;
+      const nz = Math.sqrt(1-r2), lat = Math.asin(ny), lon = Math.atan2(nx, nz) + 1.2;
+      const u = ((lon/TAU + .5) % 1 + 1) % 1, v = clamp(.5 - lat/Math.PI, 0, .999), k = ((v*256|0)*512 + (u*512|0))*4, o = (j*S + i)*4;
+      const lit = Math.max(0, nx*LX + ny*LY + nz*LZ), sh = (.16 + .84*Math.pow(lit, .55))*(.55 + .45*Math.pow(nz, .6)), edge = clamp((1 - Math.sqrt(r2))*S/2, 0, 1);
+      d[o] = src[k]*sh; d[o+1] = src[k+1]*sh; d[o+2] = src[k+2]*sh; d[o+3] = 255*edge;
+    }
+    x.putImageData(img, 0, 0); return c;
+  }
+  const pos = (m, e) => { const f = m.ph + TAU*t/m.P, z = Math.cos(f); return {x:C + m.d*Math.sin(f), y:C + m.d*TILT*z, z}; };
+  function moon(m, q, a){
+    const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, m.r*3.6); g.addColorStop(0, `rgba(${m.c},${.85*a})`); g.addColorStop(.45, `rgba(${m.c},${.22*a})`); g.addColorStop(1, `rgba(${m.c},0)`);
+    ctx.fillStyle = g; ctx.fillRect(q.x - m.r*4, q.y - m.r*4, m.r*8, m.r*8);
+    const sp = ctx.createRadialGradient(q.x - m.r*.34, q.y - m.r*.2, 0, q.x, q.y, m.r*1.05);       // sáng phía Mặt Trời, tối dần phía kia
+    const dk = m.c.split(',').map(v => v*.6|0).join(','); sp.addColorStop(0, `rgba(${m.c},${a})`); sp.addColorStop(1, `rgba(${dk},${a})`);
+    ctx.fillStyle = sp; ctx.beginPath(); ctx.arc(q.x, q.y, m.r, 0, TAU); ctx.fill();
+  }
+  function tick(dt){
+    if(!live) return false;
+    const wCss = box.clientWidth, hCss = box.clientHeight; if(!wCss || !hCss) return true;
+    const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.lowFx ? 1 : 1.5), bw = Math.round(wCss*dpr), bh = Math.round(hCss*dpr);
+    if(cv.width !== bw || cv.height !== bh){ cv.width = bw; cv.height = bh; }          // đổi cả rộng lẫn cao
+    ctx.setTransform(bw/720, 0, 0, bh/720, 0, 0);
+    spd += ((step >= 3 ? .8 : .35) - spd)*Math.min(1, dt*2);
+    t += dt*spd; clock += dt;
+    const k = Math.min(1, dt*3.2); aM += ((step >= 2 ? 1 : 0) - aM)*k; aO += ((step >= 3 ? 1 : 0) - aO)*k; zm += ((step >= 1 ? 1 : .6) - zm)*Math.min(1, dt*1.6);
+    ctx.fillStyle = '#02050C'; ctx.fillRect(0, 0, 720, 720);
+    STARS.forEach(o => { ctx.fillStyle = `rgba(215,225,255,${o.a*(.7 + .3*Math.sin(clock*o.f + o.p))})`; ctx.fillRect(o.x - o.s/2, o.y - o.s/2, o.s, o.s); });
+    ctx.save(); ctx.translate(C, C); ctx.scale(zm, zm); ctx.translate(-C, -C);                   // tăng độ phóng đại ở bước 1
+    const ps = MOONS.map(m => pos(m)), halo = ctx.createRadialGradient(C, C, JR*.8, C, C, JR*2.2);
+    halo.addColorStop(0, 'rgba(255,214,160,.22)'); halo.addColorStop(1, 'rgba(255,214,160,0)'); ctx.fillStyle = halo; ctx.fillRect(C - JR*3, C - JR*3, JR*6, JR*6);
+    const orbit = (a0, a1) => { if(aO < .01) return; ctx.strokeStyle = `rgba(255,214,140,${.15*aO})`; ctx.lineWidth = 1.2;
+      MOONS.forEach(m => { ctx.beginPath(); ctx.ellipse(C, C, m.d, m.d*TILT, 0, a0, a1); ctx.stroke(); }); };
+    ctx.globalAlpha = 1;
+    MOONS.forEach((m, i) => { if(ps[i].z < 0 && aM > .01) moon(m, ps[i], aM); });         // sau Mộc tinh (bị đĩa che)
+    orbit(Math.PI, TAU);
+    if(jup){ ctx.save(); ctx.translate(C, C); ctx.scale(1, .935); ctx.drawImage(jup, -JR, -JR, JR*2, JR*2); ctx.restore(); }
+    orbit(0, Math.PI);
+    MOONS.forEach((m, i) => { if(ps[i].z >= 0 && aM > .01) moon(m, ps[i], aM); });         // trước Mộc tinh
+    ctx.restore();
+    if(Space.namesOn()){
+      ctx.font = '600 22px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillText('Mộc tinh', C, C + JR*zm + 34);
+      MOONS.forEach((m, i) => { ctx.fillStyle = `rgba(255,255,255,${.92*aM})`; ctx.fillText(m.n, C + (ps[i].x - C)*zm, C + (ps[i].y - C)*zm - m.r*zm - 12); });
+    }
+    const v = ctx.createRadialGradient(C, C, 230, C, C, 372); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); ctx.fillStyle = v; ctx.fillRect(0, 0, 720, 720);
+    return true;
+  }
+  return {
+    enter(){ if(!jup) jup = buildJupiter(); live = true; Loop.add(tick); },
+    step(el, s, dir){ step = s; if(dir === 0){ aM = s >= 2 ? 1 : 0; aO = s >= 3 ? 1 : 0; zm = s >= 1 ? 1 : .6; } box.classList.toggle('hot', s >= 3); },
+    leave(){ live = false; }
+  };
+})();
+
+/* S05: bước 1–6 = sáu ý; vào slide (dir 0) thì hiện thẳng trạng thái của bước */
+Hooks.helio = {
+  step(el, s, dir){ Space.helioStep(s, dir === 0); }
+};
+
+Hooks.shift = {
+  step(el, s, dir){ Space.shiftStep(s, dir === 0); }
+};
+
+/* (Hooks.epicycle và SkyPanel đã bỏ cùng slide S04 cũ. Epicycle và Space.epi* còn lại: gắn với đèn/cảnh trong Space, chưa dùng; có thể dọn sau.) */
+
+/* S02: thanh giờ + cảnh nhìn từ xe */
+Hooks.eyes = (() => {
+  const slider = $('#timeSlider'), out = $('#timeOut'), sun = $('#sunDot'), shadow = $('#shadow'), top = $('#skyTop'), bot = $('#skyBot');
+  let auto = true, h = 6;
+  const mix = (a,b,k) => `rgb(${a.map((v,i) => Math.round(lerp(v,b[i],k))).join(',')})`;
+  function draw(){
+    const p = (h-6)/12, a = Math.PI*(1-p), x = 410 + 330*Math.cos(a), y = 470 - 350*Math.sin(a), day = Math.sin(Math.PI*p);
+    sun.setAttribute('transform', `translate(${x} ${y})`);
+    const k = Math.min(1, day*1.6);
+    top.setAttribute('stop-color', mix([27,42,99],[40,104,190],k));
+    bot.setAttribute('stop-color', mix([217,140,85],[165,205,240],k));
+    const len = 50 + 150*(1-day), dir = p < .5 ? 1 : -1;     // sáng bóng ngả về tây (phải), chiều về đông
+    shadow.setAttribute('cx', 410 + dir*(len-30)*(Math.abs(p-.5)*2)); shadow.setAttribute('rx', len);
+    const m = Math.round(h*60); out.textContent = String(Math.floor(m/60)).padStart(2,'0') + ':' + String(m%60).padStart(2,'0');
+  }
+  function tick(dt){
+    if(!auto) return false;
+    h += dt*1.1; if(h > 18) h = 6;
+    slider.value = h; draw(); return true;
+  }
+  slider.addEventListener('input', () => { auto = false; h = +slider.value; draw(); });
+  slider.addEventListener('pointerdown', () => { auto = false; });
+
+  /* Cảnh xe: hai bản nối tiếp để lặp liền mạch */
+  const NS = 'http://www.w3.org/2000/svg';
+  const add = (g,tag,attr) => { const e = document.createElementNS(NS,tag); for(const k in attr) e.setAttribute(k,attr[k]); g.append(e); };
+  [0,960].forEach(off => {
+    add($('#hills'),'path',{d:`M${off} 440 Q${off+170} 270 ${off+360} 420 Q${off+560} 300 ${off+760} 415 Q${off+870} 380 ${off+961} 440 Z`});
+    [[60,1],[260,.78],[430,1.12],[650,.9],[830,1]].forEach(([x,s]) => {
+      const g = document.createElementNS(NS,'g'); g.setAttribute('transform', `translate(${off+x} 520) scale(${s})`); $('#trees').append(g);
+      add(g,'rect',{x:-9,y:-150,width:18,height:150,fill:'#2a1f1a'});
+      add(g,'circle',{cy:-175,r:62,fill:'#17301f'});
+    });
+  });
+  draw();
+  return {
+    enter(){ auto = true; h = 6; slider.value = h; draw(); Loop.add(tick); },
+    leave(){ auto = false; slider.blur(); }
+  };
+})();
+
+/* ================= H. DECK: slide, bước hiện ý, chuyển cảnh ================= */
+const Deck = (() => {
+  const slides = $$('.slide');
+  const info = slides.map(el => ({ el, num:el.dataset.id ? +el.dataset.id.slice(1) : 0, title:el.dataset.title || '', budget:+el.dataset.budget || 0, steps:Math.max(0, ...$$('[data-step]',el).map(e => +e.dataset.step)) }));
+  const shown = slides.filter(el => !el.hasAttribute('data-hidden')).length;   // slide ẩn luôn đặt cuối
+  let idx = -1, step = 0, settle = null, revealTimer = 0, back = 0;
+  const BASE = ['.rv','.draw'].map(c => `${c}:not([data-step])`).join(',');
+  const hook = el => Hooks[el.dataset.hook] || {};
+
+  function reveal(el, s){
+    $$(BASE, el).forEach(e => { e.classList.add('on'); if(e.dataset.out) e.classList.toggle('out', +e.dataset.out <= s); });
+    $$('[data-step]', el).forEach(e => { e.classList.toggle('on', +e.dataset.step <= s); if(e.dataset.out) e.classList.toggle('out', +e.dataset.out <= s); });
+  }
+  const reset = el => $$('.on,.out', el).forEach(e => e.classList.remove('on','out'));
+
+  function transition(type, inc, out, dir){
+    const D = CONFIG.transitionMs, E = 'cubic-bezier(.65,0,.35,1)', A = [];
+    const an = (el,kf,dur=D) => A.push(el.animate(kf, {duration:dur, easing:E, fill:'both'}));
+    switch(type){
+      case 'iris': an(inc,[{clipPath:'circle(0% at 50% 56%)'},{clipPath:'circle(150% at 50% 56%)'}]); an(out,[{opacity:1},{opacity:0}]); break;
+      case 'push': an(inc,[{opacity:0,transform:`translate3d(${dir*140*U}px,0,0)`},{opacity:1,transform:'none'}]); an(out,[{opacity:1,transform:'none'},{opacity:0,transform:`translate3d(${-dir*90*U}px,0,0)`}]); break;
+      case 'zoom': an(inc,[{opacity:0,transform:`scale(${dir>0?.88:1.12})`},{opacity:1,transform:'none'}]); an(out,[{opacity:1,transform:'none'},{opacity:0,transform:`scale(${dir>0?1.14:.88})`}]); break;
+      case 'wipe': an(inc,[{clipPath:dir>0?'inset(0 100% 0 0)':'inset(0 0 0 100%)'},{clipPath:'inset(0 0 0 0)'}]); an(out,[{opacity:1},{opacity:0}]); break;
+      case 'light': an(inc,[{opacity:0},{opacity:1}],1600); an(out,[{opacity:1},{opacity:0}],900); break;
+      default: an(inc,[{opacity:0},{opacity:1}]); an(out,[{opacity:1},{opacity:0}],D*.6);
+    }
+    return A;
+  }
+
+  function go(n, o={}){
+    if(n < 0 || n >= slides.length || n === idx) return;
+    if(settle) settle();                       // bấm nhanh: kết thúc ngay chuyển cảnh cũ rồi đi tiếp
+    const prev = idx, inc = slides[n], out = prev >= 0 ? slides[prev] : null, dir = n > prev ? 1 : -1;
+    if(document.activeElement && inc !== document.activeElement && document.activeElement.matches('input')) document.activeElement.blur();
+    if(n >= shown && prev >= 0) back = prev;
+    idx = n; step = dir > 0 ? 0 : info[n].steps;
+    const d = inc.dataset;
+    document.documentElement.style.setProperty('--acc', d.accent);
+    Space.setTint(d.nebula.split(','), d.scrim === 'bottom', o.instant || !out);
+    Space.go(d.scene || 'none', d.cam, dir, o.instant);
+    $('#hud').textContent = n < shown ? String(info[n].num).padStart(2,'0') + ' / ' + String(TOTAL).padStart(2,'0') : '';
+    reset(inc); inc.classList.add('active'); inc.style.zIndex = 2;
+    history.replaceState(null, '', '#' + (info[n].num || 'nguon'));
+    clearTimeout(revealTimer);
+    revealTimer = setTimeout(() => reveal(inc, step), o.instant ? 30 : out ? 420 : 200);
+    hook(inc).enter && hook(inc).enter(inc, dir);
+    hook(inc).step && hook(inc).step(inc, step, 0);
+    Pres.slideChanged();
+    if(!out) { inc.style.zIndex = ''; return; }
+    out.style.zIndex = 1;
+    let anims = [];
+    const done = () => {
+      if(settle !== done) return;
+      settle = null;
+      anims.forEach(a => a.cancel());
+      out.classList.remove('active'); out.style.zIndex = inc.style.zIndex = ''; reset(out);
+      hook(out).leave && hook(out).leave(out);
+    };
+    settle = done;
+    if(o.instant){ done(); return; }
+    anims = transition(d.trans || 'fade', inc, out, dir);
+    Promise.all(anims.map(a => a.finished)).then(done, () => {});
+  }
+  function setStep(s, dir){ step = s; reveal(slides[idx], step); const h = hook(slides[idx]); h.step && h.step(slides[idx], step, dir); Pres.refresh(); }
+  function next(){ if(idx < 0) return go(0); if(step < info[idx].steps) setStep(step+1, 1); else if(idx+1 < shown) go(idx+1); }
+  function prev(){ if(idx >= shown) return go(back); if(step > 0) setStep(step-1, -1); else go(idx-1); }
+  return { go, next, prev, setStep, count:() => shown, index:() => idx, step:() => step, info, byNum:num => num ? info.findIndex(x => x.num === num) : -1 };
+})();
+
+/* ================= I. NGƯỜI DẪN: ghi chú, thời gian đã dùng so với quỹ thời gian ================= */
+/* QUY TẮC: HTML nằm trong chuỗi JS phải viết thẻ đóng dạng <\/body>, <\/head>, <\/style>...
+   (Live Server chèn mã vào trước thẻ đóng body ĐẦU TIÊN trong tệp). */
+const Pres = (() => {
+  let win = null, t0 = null, tSlide = Date.now();
+  const bar = $('#notebar');
+  const fmt = s => (s < 0 ? '-' : '') + String(Math.floor(Math.abs(s)/60)).padStart(2,'0') + ':' + String(Math.floor(Math.abs(s))%60).padStart(2,'0');
+  const font = new URL('assets/fonts/', location.href).href;
+  const HTML = `<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><title>Người dẫn · Hệ địa tâm và hệ nhật tâm</title><style>
+    @font-face{font-family:Inter;font-weight:100 900;src:url(${font}inter-latin-wght-normal.woff2)}
+    *{box-sizing:border-box}body{margin:0;background:#0A0E1F;color:#EEF0F7;font:20px/1.6 Inter,system-ui,sans-serif;display:grid;grid-template-rows:auto auto 1fr auto;height:100vh}
+    header{display:flex;gap:24px;align-items:center;justify-content:space-between;padding:16px 28px;border-bottom:1px solid #26305A}
+    #pTitle{font-size:30px;font-weight:700}#pStep{color:#E4CB92;font-size:16px;letter-spacing:.16em;text-transform:uppercase}
+    #pTimer{font-size:54px;font-weight:700;font-variant-numeric:tabular-nums;color:#E4CB92}
+    #pBudget{display:flex;gap:40px;padding:12px 28px;border-bottom:1px solid #26305A;font-variant-numeric:tabular-nums}
+    .warn{color:#ffb347!important}.over{color:#ff6b6b!important}
+    main{overflow:auto;padding:24px 28px;font-size:30px}
+    #pProv{font-size:18px;color:#E4CB92;border:1px solid #3a4780;border-radius:12px;padding:12px 18px;margin-bottom:20px;white-space:pre-line}#pProv:empty{display:none}
+    footer{display:flex;gap:18px;align-items:center;justify-content:space-between;padding:14px 28px;border-top:1px solid #26305A;font-size:16px;color:#aab2d3}
+    button{font:600 18px Inter,sans-serif;padding:12px 24px;border-radius:12px;border:1px solid #3a4780;background:#18204A;color:#fff;cursor:pointer}
+  <\/style><\/head><body>
+    <header><div><div id="pStep"></div><div id="pTitle"></div></div><div id="pTimer">00:00</div></header>
+    <div id="pBudget"><span id="pSlide"></span><span id="pTotal"></span></div>
+    <main><div id="pProv"></div><div id="pNotes"></div></main>
+    <footer><div><button id="bPrev">← Lùi</button> <button id="bNext">Tiếp →</button> <button id="bReset">Đặt lại giờ</button></div><div id="pNext"></div></footer>
+  <\/body><\/html>`;
+  const alive = () => win && !win.closed;
+  function open(){
+    if(alive()){ win.focus(); return; }
+    win = window.open('', 'hdt-presenter', 'width=1100,height=720');
+    if(!win){ alert('Trình duyệt đã chặn cửa sổ người dẫn. Hãy cho phép pop-up rồi bấm P lại.'); return; }
+    win.document.open(); win.document.write(HTML); win.document.close();
+    win.document.addEventListener('keydown', onKey);
+    const by = id => win.document.getElementById(id);
+    by('bNext').onclick = () => Deck.next(); by('bPrev').onclick = () => Deck.prev(); by('bReset').onclick = reset;
+    refresh();
+  }
+  function start(){ if(t0 === null) t0 = tSlide = Date.now(); }
+  function reset(){ t0 = null; tSlide = Date.now(); clock(); }
+  function refresh(){
+    const i = Deck.index(); if(i < 0) return;
+    const inf = Deck.info, note = NOTES[i] || 'TODO', st = (i < Deck.count() ? `Slide ${String(inf[i].num).padStart(2,'0')}/${TOTAL}` : 'Slide ẩn') + ` · ý ${Deck.step()}/${inf[i].steps}`;
+    bar.textContent = `${st} · ${inf[i].title} · ${note}`;
+    if(alive()){
+      const by = id => win.document.getElementById(id);
+      by('pStep').textContent = st; by('pTitle').textContent = inf[i].title; by('pNotes').textContent = note;
+      const p = PROVENANCE[inf[i].el.dataset.id];
+      by('pProv').textContent = p ? [`${p.type} · ${p.note}`, ...p.sources].join('\n') : '';
+      by('pNext').textContent = i >= Deck.count() ? 'Slide ẩn' : i+1 < Deck.count() ? 'Slide kế: ' + inf[i+1].title : inf[i].num < TOTAL ? 'Slide kế: chưa dựng' : 'Slide cuối';
+      clock();
+    }
+  }
+  function clock(){
+    if(!alive()) return;
+    const i = Deck.index(); if(i < 0) return;
+    const by = id => win.document.getElementById(id);
+    const total = t0 ? (Date.now()-t0)/1000 : 0, onSlide = t0 ? (Date.now()-tSlide)/1000 : 0;
+    const budget = Deck.info[i].budget, due = planDue(Deck.info[i].num);
+    by('pTimer').textContent = fmt(total);
+    by('pTimer').className = total > BUDGET_SUM ? 'over' : total > BUDGET_SUM-40 ? 'warn' : '';
+    if(i >= Deck.count()){ by('pSlide').textContent = 'Slide ẩn: không tính giờ'; by('pTotal').textContent = ''; return; }
+    by('pSlide').textContent = `Slide này: ${fmt(onSlide)} / ${fmt(budget)}`;
+    by('pSlide').className = onSlide > budget ? 'over' : '';
+    by('pTotal').textContent = `Nên xong slide này trước ${fmt(due)} · còn ${fmt(due-total)}`;
+    by('pTotal').className = total > due ? 'over' : '';
+  }
+  setInterval(clock, 500);
+  return { open, refresh, reset, start, slideChanged(){ tSlide = Date.now(); refresh(); }, toggleNotes(){ bar.classList.toggle('on'); } };
+})();
+
+/* ================= J. CHẾ ĐỘ ================= */
+function setLow(on){
+  CONFIG.lowFx = on; document.body.classList.toggle('lowfx', on);
+  Store.set('lowfx', on ? '1' : '');
+  $('#stLow').textContent = on ? 'Đang bật' : 'Đang tắt';
+  Space.quality();
+}
+function setContrast(on){
+  document.body.classList.toggle('hc', on);
+  Space.contrast(on);
+  $('#stHc').textContent = on ? 'Đang bật' : 'Đang tắt';
+}
+function fit(){
+  U = Math.min(innerWidth/1920, innerHeight/1080);
+  Fx.size();
+  Space.quality();
+}
+
+/* ================= K. ĐIỀU KHIỂN ================= */
+const Intro = { done:false, locked:false };
+const overlays = () => [$('#help'), $('#overview')];
+const closeOverlays = () => overlays().forEach(o => o.classList.remove('on'));
+function editHands(){
+  const input = $('#handCount'), slide = input.closest('.slide');
+  const i = Deck.info.findIndex(s => s.el === slide);
+  if(Deck.index() !== i) return;               // chỉ nhập được ở slide mở đầu
+  if(Deck.step() < Deck.info[i].steps) Deck.setStep(Deck.info[i].steps, 1);
+  input.parentElement.classList.add('open');
+  input.focus({preventScroll:true}); input.select();
+}
+function onKey(e){
+  if(e.ctrlKey || e.metaKey || e.altKey) return;
+  if(!Intro.done){
+    if(['Shift','Control','Alt','Meta','Tab','CapsLock'].includes(e.key)) return;
+    e.preventDefault(); beginShow(); return;      // phím đầu tiên chỉ làm ánh sáng hiện lên
+  }
+  if(Intro.locked) return;
+  const t = e.target;
+  if(t && t.matches && t.matches('input[type=text]')){
+    if(e.key === 'Enter' || e.key === 'Escape'){ e.preventDefault(); t.blur(); return; }
+    if(e.key !== 'PageDown' && e.key !== 'PageUp') return;
+    t.blur();
+  }
+  if(t && t.matches && t.matches('input[type=range]')){
+    /* mũi tên chỉnh thanh trượt, KHÔNG đổi slide. PageUp/PageDown (bút trình chiếu) vẫn đổi slide */
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(e.key)) return;
+    if([' ','Enter','Escape','Backspace'].includes(e.key)){ e.preventDefault(); t.blur(); return; }
+    if(e.key === 'PageDown' || e.key === 'PageUp'){ t.blur(); }
+  }
+  if(t && t.matches && t.matches('button') && (e.key === 'Enter' || e.key === ' ')) return;
+  const [help, ov] = overlays();
+  switch(e.key){
+    case 'ArrowRight': case 'ArrowDown': case 'PageDown': case ' ': case 'Enter': e.preventDefault(); if(!e.repeat) Deck.next(); break;
+    case 'ArrowLeft': case 'ArrowUp': case 'PageUp': case 'Backspace': e.preventDefault(); if(!e.repeat) Deck.prev(); break;
+    case 'Home': e.preventDefault(); Deck.go(0); break;
+    case 'End': e.preventDefault(); Deck.go(Deck.count()-1); break;
+    case 'g': case 'G': Space.names(); break;
+    case 'f': case 'F': document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(()=>{}); break;
+    case 'p': case 'P': Pres.open(); break;
+    case 'n': case 'N': Pres.toggleNotes(); break;
+    case 'c': case 'C': setContrast(!document.body.classList.contains('hc')); break;
+    case 'l': case 'L': Loop.manual(); setLow(!CONFIG.lowFx); break;
+    case 'd': case 'D': document.body.classList.toggle('dev'); break;
+    case 'r': case 'R': Pres.reset(); break;
+    case 'e': case 'E': e.preventDefault(); editHands(); break;
+    case 'h': case 'H': case '?': ov.classList.remove('on'); help.classList.toggle('on'); break;
+    case 'o': case 'O':
+      help.classList.remove('on'); ov.classList.toggle('on');
+      $$('#ovGrid button').forEach((b,i) => b.classList.toggle('cur', i === Deck.index()));
+      break;
+    case 'Escape': closeOverlays(); break;
+  }
+}
+addEventListener('keydown', onKey);
+
+/* Chuột và cảm ứng: kéo, thanh trượt, ô nhập không bao giờ làm đổi slide */
+let press = null;
+addEventListener('pointerdown', e => { press = {x:e.clientX, y:e.clientY, block:!!e.target.closest('[data-nonav]')}; }, true);
+document.addEventListener('click', e => {
+  const p = press; press = null;
+  if(!Intro.done){ beginShow(); return; }
+  if(Intro.locked || !p || p.block) return;                       // bắt đầu trên vùng tương tác: bỏ qua
+  if(Math.hypot(e.clientX-p.x, e.clientY-p.y) > 8) return;        // đó là kéo, không phải bấm
+  if(!e.target.closest('#stage') || e.target.closest('[data-nonav],#help,#overview')) return;
+  if(document.activeElement && document.activeElement.matches('input')){ document.activeElement.blur(); return; }
+  Deck.next();
+});
+/* thả chuột khỏi thanh trượt thì trả bàn phím về cho slide (bút trình chiếu dùng được ngay) */
+$$('input[type=range]').forEach(r => r.addEventListener('pointerup', () => r.blur()));
+let touch = null;
+addEventListener('touchstart', e => { touch = (e.touches.length === 1 && !e.target.closest('[data-nonav]')) ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, {passive:true});
+addEventListener('touchend', e => {
+  if(!touch || !Intro.done || Intro.locked) return;
+  const dx = e.changedTouches[0].clientX - touch[0], dy = e.changedTouches[0].clientY - touch[1]; touch = null;
+  if(Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)*1.4) dx < 0 ? Deck.next() : Deck.prev();
+}, {passive:true});
+addEventListener('hashchange', () => { const n = parseInt(location.hash.slice(1)), i = Deck.byNum(n); if(n && i >= 0 && Intro.done) Deck.go(i); });
+
+$('#ovGrid').innerHTML = Deck.info.map((s,i) => `<button data-i="${i}"><b>${i < Deck.count() ? String(s.num).padStart(2,'0') : 'ẨN'}</b>${s.title}</button>`).join('');
+$('#ovGrid').addEventListener('click', e => { const b = e.target.closest('button'); if(!b) return; e.stopPropagation(); b.blur(); closeOverlays(); Deck.go(+b.dataset.i); });
+
+/* ================= L. KHỞI ĐỘNG ================= */
+const black = $('#blackout');
+CONFIG.lowFx = /[?&]low/.test(location.search) || Store.get('lowfx') === '1';   // đã giảm từ trước: vẽ texture nhỏ ngay từ đầu
+Space.init();
+addEventListener('resize', fit); fit();
+if(CONFIG.lowFx) setLow(true);
+document.fonts.load('600 20px Inter', 'Tiếng Việt').then(f => { if(!f.length) missing('assets/fonts (Inter)'); }, () => missing('assets/fonts (Inter)'));
+
+function beginShow(){
+  if(Intro.done) return;
+  Intro.done = true; Intro.locked = true;
+  black.classList.add('gone');
+  Pres.start();
+  Deck.go(0);
+  setTimeout(() => { Intro.locked = false; }, 1200);     // chặn bấm đúp làm mất slide 1
+  setTimeout(() => black.remove(), 2600);
+}
+const hashN = parseInt(location.hash.slice(1)) || 0, hashI = Deck.byNum(hashN);
+if((hashN > 1 && hashI >= 0) || /[?&]skip/.test(location.search)){
+  black.remove(); Intro.done = true; Pres.start();
+  Deck.go(Math.max(0, hashI), {instant:true});
+}
+/* Kiểm tra kế hoạch: mỗi slide đã dựng phải có trong PLAN với cùng quỹ thời gian và tên */
+Deck.info.forEach(x => { if(!x.num) return; const p = PLAN.find(q => q[0] === 'S' + String(x.num).padStart(2,'0')); if(!p || p[2] !== x.budget || p[1] !== x.title) console.warn('PLAN lệch với slide', x.num, x.title, x.budget); });
+window.__app = { Deck, Space, Loop, Intro, CONFIG, Missing, Fx, Layout, Hooks };
+</script>
+</body>
+</html>
