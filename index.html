@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- STATUS
-  Đã xong: S09->S10 handoff: sun stays bright then moves, planets appear; S10 lighter
+  Đã xong: S09 3D telescope turns eyepiece toward viewer, tube aims at Sun
   Còn lại: speaking NOTES
   Vấn đề đã biết: none
 -->
@@ -106,8 +106,6 @@ input[type=range]:focus-visible{outline:3px solid #fff;border-radius:12px}
 .lim canvas{width:100%;height:100%;display:block}
 .lens{position:absolute;left:0;top:0;width:0;height:0;border-radius:50%;opacity:0;pointer-events:none;border:calc(var(--u)*3) solid var(--acc);box-shadow:0 0 0 200vmax rgba(1,3,10,.8),inset 0 0 calc(var(--u)*90) rgba(0,0,0,.55),0 0 calc(var(--u)*40) color-mix(in srgb,var(--acc) 40%,transparent);will-change:transform,width,height;background:
  linear-gradient(var(--acc),var(--acc)) 50% 0/calc(var(--u)*3) calc(var(--u)*26) no-repeat,linear-gradient(var(--acc),var(--acc)) 50% 100%/calc(var(--u)*3) calc(var(--u)*26) no-repeat,linear-gradient(var(--acc),var(--acc)) 0 50%/calc(var(--u)*26) calc(var(--u)*3) no-repeat,linear-gradient(var(--acc),var(--acc)) 100% 50%/calc(var(--u)*26) calc(var(--u)*3) no-repeat}
-.tele{position:absolute;left:calc(var(--u)*40);top:calc(var(--u)*110);width:calc(var(--u)*820);height:calc(var(--u)*656);opacity:0;pointer-events:none;transform-origin:calc(var(--u)*719) calc(var(--u)*255);will-change:transform,opacity}
-.tele svg{width:100%;height:100%;overflow:visible;display:block}
 .lens{outline:calc(var(--u)*16) solid #2b2f35}
 .bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);transition:opacity 1.6s var(--ease)}
 .bgvid.on{opacity:1}
@@ -310,28 +308,6 @@ body.hc #hud{opacity:1}
      Thứ tự trong tệp = thứ tự trình chiếu: S01…S09, S10, rồi slide ẩn. -->
 <section class="slide s-galaxy" data-id="S09" data-hook="galaxy" data-title="Mặt Trời trong Ngân Hà" data-trans="fade" data-budget="35" data-scene="galaxy" data-cam="galaxy" data-scrim="bottom">
   <div id="lens" class="lens" aria-hidden="true"></div>
-  <div id="tele" class="tele" aria-hidden="true"><svg viewBox="0 0 700 560" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="tTube" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#aeb3b9"/><stop offset=".25" stop-color="#eceef0"/><stop offset=".45" stop-color="#fff"/><stop offset=".75" stop-color="#d4d8dc"/><stop offset="1" stop-color="#a9aeb4"/></linearGradient>
-      <linearGradient id="tDark" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a5f67"/><stop offset=".5" stop-color="#3b3f45"/><stop offset="1" stop-color="#25282d"/></linearGradient>
-      <linearGradient id="tLeg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#9ba1a8"/><stop offset="1" stop-color="#c9cdd2"/></linearGradient>
-      <radialGradient id="tGlass" cx=".35" cy=".4" r=".8"><stop offset="0" stop-color="#5b7fb0"/><stop offset=".5" stop-color="#22334f"/><stop offset="1" stop-color="#0b1220"/></radialGradient>
-    </defs>
-    <g stroke-linecap="round" fill="none">
-      <path d="M338 392 L206 548" stroke="url(#tLeg)" stroke-width="16"/><path d="M344 392 L472 550" stroke="#8d939a" stroke-width="16"/><path d="M341 392 L338 556" stroke="#b3b8be" stroke-width="15"/>
-    </g>
-    <rect x="316" y="372" width="50" height="26" rx="8" fill="#6d7279"/>
-    <g transform="translate(60 420) rotate(-20)">
-      <rect x="80" y="-112" width="86" height="34" rx="10" fill="url(#tTube)"/><rect x="78" y="-116" width="12" height="42" rx="4" fill="#3b3f45"/><rect x="156" y="-116" width="12" height="42" rx="4" fill="#3b3f45"/>
-      <path d="M96 -78 L96 -52 M150 -78 L150 -60" stroke="#3b3f45" stroke-width="8"/>
-      <rect x="-62" y="-24" width="64" height="48" rx="8" fill="#23262b"/><rect x="-78" y="-32" width="22" height="64" rx="6" fill="#3b3f45"/>
-      <path d="M0 -38 L520 -80 L520 80 L0 38 Z" fill="url(#tTube)"/>
-      <rect x="244" y="-68" width="56" height="136" rx="10" fill="url(#tDark)"/>
-      <path d="M520 -86 L598 -94 L598 94 L520 86 Z" fill="url(#tDark)"/>
-      <ellipse cx="598" cy="0" rx="24" ry="94" fill="#2a2d33"/><ellipse cx="598" cy="0" rx="17" ry="82" fill="url(#tGlass)"/>
-      <path d="M594 -64 Q604 -30 596 -8" stroke="#fff" stroke-opacity=".75" stroke-width="5" fill="none" stroke-linecap="round"/><ellipse cx="601" cy="40" rx="4" ry="11" fill="#fff" fill-opacity=".35"/>
-    </g>
-  </svg></div>
   <div class="chapter kick rv">Chương V · Mở rộng</div>
   <div class="lower">
     <div class="t-2 rv" style="--d:.3s">Mặt Trời trong Ngân Hà</div>
@@ -1354,6 +1330,66 @@ const Space = (() => {
     wake();
   }
   const smooth01 = (x, a, b) => { const t = clamp((x - a)/(b - a), 0, 1); return t*t*(3 - 2*t); };
+
+  /* ---- Kính thiên văn 3D (lớp phủ riêng, vẽ sau cảnh chính): ống trắng men, đồng thau, chân gỗ. Gốc mô hình = tâm vật kính, ống kéo dài về -Z. ---- */
+  const tele = {on:false, x:0, y:0, R:80, aim:0, yaw:1.83, pitch:.42, alpha:1, alphaT:1};
+  let teleScene, teleCam, teleG, teleT, teleObj, teleHead, teleBody = [], teleLeg = [], teleAsp = 0; const TELE_D = 10;
+  function buildTele(){
+    teleScene = new THREE.Scene(); teleCam = new THREE.PerspectiveCamera(FOV, W/H, .1, 100);
+    try{ /* môi trường phản chiếu tự dựng: nền tối + 3 tấm sáng (ấm, tím, lam) để kim loại và men có ánh */
+      const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 12), new THREE.MeshBasicMaterial({color:0x0a0d1c, side:THREE.BackSide})));
+      [[0xfff0d8, 3.2, -15, 20, 15], [0xb06cff, 2.4, 22, 6, -14], [0x6fa0ff, 1.6, 0, -16, 20]].forEach(([c, k, x, y, z]) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshBasicMaterial({color:new THREE.Color(c).multiplyScalar(k), side:THREE.DoubleSide})); m.position.set(x, y, z); m.lookAt(0, 0, 0); es.add(m); });
+      const pm = new THREE.PMREMGenerator(renderer); teleScene.environment = pm.fromScene(es, .04).texture; pm.dispose();
+    }catch(e){}
+    const key = new THREE.DirectionalLight(0xfff0dd, 2.2); key.position.set(-4, 6, 5); teleScene.add(key);
+    const rim = new THREE.DirectionalLight(0xb48cff, 1.4); rim.position.set(6, 2, -4); teleScene.add(rim); teleScene.add(new THREE.AmbientLight(0x8090c0, .35));
+    const enamel = () => new THREE.MeshPhysicalMaterial({color:0xeef0f2, roughness:.32, metalness:.15, clearcoat:.9, clearcoatRoughness:.15, side:THREE.DoubleSide});
+    const dark = () => new THREE.MeshPhysicalMaterial({color:0x17191d, roughness:.4, metalness:.85, side:THREE.DoubleSide});
+    const brass = () => new THREE.MeshPhysicalMaterial({color:0xc9a45c, roughness:.3, metalness:.95});
+    const wood = () => new THREE.MeshPhysicalMaterial({color:0x5a3d26, roughness:.55, metalness:.05, clearcoat:.3});
+    const glass = new THREE.MeshPhysicalMaterial({color:0x5b7fb0, roughness:.05, metalness:0, clearcoat:1, transparent:true, opacity:.3, side:THREE.DoubleSide, depthWrite:false, envMapIntensity:1.8});
+    teleG = new THREE.Group(); teleT = new THREE.Group(); teleHead = new THREE.Group(); teleG.add(teleT); teleG.add(teleHead); teleScene.add(teleG);
+    const PZ = -1.9; teleT.position.set(0, 0, PZ); teleHead.position.set(0, 0, PZ);
+    const zc = z => z - PZ;                      /* toạ độ mô hình (vật kính = 0) → toạ độ trong teleT */
+    const add = (parent, geo, mat, x, y, z, arr, rx, rz) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if(rx) m.rotation.x = rx; if(rz) m.rotation.z = rz; parent.add(m); (arr || teleBody).push(mat); return m; };
+    const cyl = (rt, rb, h, seg = 40, open = false) => new THREE.CylinderGeometry(rt, rb, h, seg, 1, open);
+    const H2 = Math.PI/2;
+    teleObj = new THREE.Object3D(); teleObj.position.set(0, 0, zc(0)); teleT.add(teleObj);
+    add(teleT, cyl(.5, .34, 3.4, 48, true), enamel(), 0, 0, zc(-1.7), null, H2);        /* thân ống */
+    add(teleT, cyl(.58, .58, .6, 48, true), dark(), 0, 0, zc(0), null, H2);              /* chụp vật kính */
+    [.3, -.3].forEach(z => add(teleT, new THREE.TorusGeometry(.585, .035, 12, 64), brass(), 0, 0, zc(z)));
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(1.6, 48, 12, 0, Math.PI*2, 0, Math.asin(.5/1.6)), glass); lens.rotation.x = H2; lens.position.set(0, 0, zc(-.05 - 1.6)); teleT.add(lens); teleBody.push(glass);
+    add(teleT, cyl(.24, .24, .12, 32, true), brass(), 0, 0, zc(-3.45), null, H2);              /* bộ lấy nét */
+    add(teleT, cyl(.16, .16, .5, 32, true), dark(), 0, 0, zc(-3.7), null, H2);
+    add(teleT, cyl(.12, .14, .3, 32, true), new THREE.MeshPhysicalMaterial({color:0x101114, roughness:.7, metalness:.2}), 0, 0, zc(-4.05), null, H2);
+    add(teleT, cyl(.09, .09, 1.1, 24), enamel(), 0, .66, zc(-1.2), null, H2);            /* ống ngắm */
+    add(teleT, cyl(.115, .115, .08, 24), brass(), 0, .66, zc(-.62), null, H2);
+    [-.8, -1.65].forEach(z => { add(teleT, new THREE.TorusGeometry(.13, .028, 10, 24), dark(), 0, .66, zc(z)); add(teleT, cyl(.03, .03, .3, 8), dark(), 0, .52, zc(z)); });
+    add(teleT, cyl(.5, .5, .36, 40), dark(), 0, 0, zc(-1.9), null, H2);                  /* vòng ôm trục */
+    add(teleT, cyl(.1, .1, 1.5, 20), brass(), 0, 0, zc(-1.9), null, 0, H2);              /* trục ngang */
+    /* chân đế: không nghiêng theo ống */
+    [-.62, .62].forEach(x => add(teleHead, new THREE.BoxGeometry(.14, .95, .3), dark(), x, -.5, 0, teleLeg));
+    add(teleHead, cyl(.3, .22, .3, 24), dark(), 0, -.98, 0, teleLeg);
+    const up = new THREE.Vector3(0, 1, 0), a = new THREE.Vector3(0, -1.1, 0);
+    [90, 210, 330].forEach(d => { const f = d*Math.PI/180, b = new THREE.Vector3(Math.cos(f)*1.5, -3.7, Math.sin(f)*1.5), v = b.clone().sub(a), m = wood(), g = new THREE.Mesh(cyl(.075, .05, v.length(), 12), m);
+      g.position.copy(a).add(b).multiplyScalar(.5); g.quaternion.setFromUnitVectors(up, v.clone().normalize()); teleHead.add(g); teleLeg.push(m);
+      const tm = brass(), tip = new THREE.Mesh(cyl(.055, .04, .22, 10), tm); tip.position.copy(b).add(new THREE.Vector3(0, .02, 0)); teleHead.add(tip); teleLeg.push(tm); });
+    teleBody.concat(teleLeg).forEach(m => { m.userData.base = m.opacity; });
+  }
+  const teleV = new THREE.Vector3();
+  function setAlpha(arr, a){ arr.forEach(m => { const t = a < .999 || m.userData.base < 1; if(m.transparent !== t){ m.transparent = t; m.needsUpdate = true; } m.opacity = m.userData.base*a; }); }
+  function drawTele(){
+    if(teleAsp !== W/H){ teleAsp = W/H; teleCam.aspect = teleAsp; teleCam.updateProjectionMatrix(); }
+    const ppu = H/(2*TELE_D*Math.tan(FOV*Math.PI/360)), dx = (tele.x - W/2)/ppu, dy = -(tele.y - H/2)/ppu;
+    /* cuối cùng ống nằm dọc theo tia nhìn: mắt ở sau thị kính, nhìn dọc ống ra Mặt Trời */
+    let yA = Math.atan2(dx, -TELE_D); if(yA < 0) yA += Math.PI*2; const pA = Math.atan2(dy, Math.hypot(dx, TELE_D)), k = tele.aim;
+    teleObj.position.z = (-4.2*k) + 1.9;
+    teleG.scale.setScalar(tele.R/ppu); teleG.rotation.set(0, tele.yaw + (yA - tele.yaw)*k, 0); teleT.rotation.x = -(tele.pitch + (pA - tele.pitch)*k);
+    setAlpha(teleBody, tele.alpha); setAlpha(teleLeg, tele.alphaT); teleHead.visible = tele.alphaT > .01;
+    teleG.position.set(0, 0, -TELE_D); teleG.updateMatrixWorld(true); teleObj.getWorldPosition(teleV);
+    teleG.position.x += dx - teleV.x; teleG.position.y += dy - teleV.y; teleG.position.z += -TELE_D - teleV.z;
+    if(renderer.clearDepth) renderer.clearDepth(); renderer.render(teleScene, teleCam);
+  }
   function wake(){ if(ok) Loop.add(tick); }
 
   function tick(dt){
@@ -1485,6 +1521,7 @@ const Space = (() => {
     drawSky(dt);
     quietN = (name === 'none' && show === 0 && dawn.vis < .01) ? quietN + 1 : 0;
     if(quietN < 4) renderer.render(scene, camera);
+    if(tele.on && teleScene) drawTele();
     placeLabels();
     return true;
   }
@@ -1547,6 +1584,7 @@ const Space = (() => {
     helioState:() => ({hl:Object.assign({}, hl), goal:Object.assign({}, hlGoal)}),
     /* S10: step >= 1 = Mặt Trời mọc; lần chuyển 0 → 1 (đi tới) là lần nổ sáng thứ hai của cả bài. instant = vào slide */
     galaxyStep(step, instant){ gal.goal = step >= 1 ? 1 : 0; if(step < 2) gal.zg = 0; if(instant){ gal.orb = gal.goal; if(step < 2) gal.zt = 0; } wake(); },
+    teleSet(o){ if(!ok) return false; if(!o.on){ tele.on = false; return true; } if(!teleScene) buildTele(); Object.assign(tele, o); tele.on = true; return true; },
     galaxyZoom(on, instant){ gal.zg = on ? 1 : 0; if(instant) gal.zt = gal.zg; wake(); },
     galaxyFocus(o){ if(!ok || !galGroup) return null; sunP.copy(galHalo.position); galGroup.localToWorld(sunP); sunP.project(camera); o.x = (sunP.x*.5 + .5)*W; o.y = (.5 - sunP.y*.5)*H; o.t = gal.zt; o.z = easeIO(gal.zt); o.on = name === 'galaxy' && gal.vis > .3; return o; },
     dawnStep(step, instant){
@@ -1590,7 +1628,7 @@ const Hooks = {};
 /* S04: bước 1 = biến hình sang nhật tâm; vào slide (dir 0) thì hiện thẳng trạng thái của bước */
 /* S09: bước 1 = làm nổi Mặt Trời và vòng quỹ đạo quanh tâm Ngân Hà */
 Hooks.galaxy = (() => {
-  const lens = $('#lens'), tele = $('#tele'), f = {x:0, y:0, t:0, z:0, on:false}; let live = false, want = false, tp = 0, zOn = false;
+  const lens = $('#lens'), f = {x:0, y:0, t:0, z:0, on:false}; let live = false, want = false, tp = 0, zOn = false;
   const sm = (x, a, b) => { const t = Math.min(1, Math.max(0, (x - a)/(b - a))); return t*t*(3 - 2*t); };
   /* Kính thiên văn trượt vào từ bên trái (0–1,3 s), quay 90° để nhìn thẳng vào ống kính (1,5–2,7 s), rồi zoom vào chấm Mặt Trời (từ 3 s). Vòng kính bám theo chấm trên màn hình. */
   function tick(dt){
@@ -1600,23 +1638,17 @@ Hooks.galaxy = (() => {
     const zo = want && tp >= 3; if(zo !== zOn){ zOn = zo; Space.galaxyZoom(zo); }
     if(!lens || !Space.galaxyFocus(f)) return true;
     const p1 = sm(tp, 0, 1.3), p2 = sm(tp, 1.5, 2.7), appear = sm(tp, 2.35, 2.95);
-    if(tele){
-      const op = p1*(1 - sm(p2, .74, .98));
-      if(op < .01 || !f.on) tele.style.opacity = 0;
-      else {
-        /* điểm vật kính ở trạng thái nghỉ (px màn hình) */
-        const rest = [40*U + 719*U, 110*U + 255*U], dx = (f.x - rest[0])*p2 + (1 - p1)*-980*U, dy = (f.y - rest[1])*p2;
-        tele.style.opacity = op.toFixed(3);
-        tele.style.transform = `translate3d(${dx.toFixed(1)}px,${dy.toFixed(1)}px,0) perspective(${(1800*U).toFixed(0)}px) rotateY(${(-88*p2).toFixed(1)}deg) scale(${(1 + .7*p2).toFixed(3)})`;
-      }
-    }
+    { const bodyA = 1 - appear, on = f.on && tp > .02 && bodyA > .01;
+      if(!on) Space.teleSet({on:false});
+      else { const Wv = innerWidth, Hv = innerHeight, xr = Wv*.46 - (1 - p1)*Wv*.75, yr = Hv*.26;
+        Space.teleSet({on:true, x:xr + (f.x - xr)*p2, y:yr + (f.y - yr)*p2, R:124*U + (559*U - 124*U)*p2, aim:p2, yaw:1.83, pitch:.42, alpha:bodyA, alphaT:1 - sm(p2, .2, .6)}); } }
     const exit = sm(f.z, .9, .995), show = f.on ? Math.max(appear, Math.min(1, f.t*10))*(1 - exit) : 0;
     if(show < .01){ lens.style.opacity = 0; return true; }
     const R = (190 + 50*f.z)*U*(1 + 9*sm(f.z, .76, .96));
     lens.style.opacity = show; lens.style.width = lens.style.height = (R*2).toFixed(1) + 'px'; lens.style.transform = `translate3d(${(f.x - R).toFixed(1)}px,${(f.y - R).toFixed(1)}px,0)`;
     return true;
   }
-  return { enter(){ live = true; zOn = false; Loop.add(tick); }, leave(){ live = false; if(lens) lens.style.opacity = 0; if(tele) tele.style.opacity = 0; },
+  return { enter(){ live = true; zOn = false; Loop.add(tick); }, leave(){ live = false; if(lens) lens.style.opacity = 0; Space.teleSet({on:false}); },
     step(el, st, dir){ want = st >= 2; Space.galaxyStep(st, dir === 0); if(dir === 0){ tp = want ? 3.2 : 0; zOn = want; Space.galaxyZoom(want, true); } else if(!want && tp > 0 && f.t >= .02) tp = Math.max(tp, 3); } };
 })();
 
