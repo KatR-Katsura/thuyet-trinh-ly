@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- STATUS
-  Đã xong: S09 3D telescope turns eyepiece toward viewer, tube aims at Sun
+  Đã xong: S10: galaxy particles persist, sun runs away from them, planets appear; clicks 1-3 text; click 4 = Cas A style supernova -> detailed black hole
   Còn lại: speaking NOTES
   Vấn đề đã biết: none
 -->
@@ -109,6 +109,7 @@ input[type=range]:focus-visible{outline:3px solid #fff;border-radius:12px}
 .lens{outline:calc(var(--u)*16) solid #2b2f35}
 .bgvid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.5;pointer-events:none;-webkit-mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);mask-image:linear-gradient(to bottom,#000 0,#000 52%,transparent 96%);transition:opacity 1.6s var(--ease)}
 .bgvid.on{opacity:1}
+.bgvid.full{-webkit-mask-image:none;mask-image:none}
 #endFade{position:fixed;inset:0;z-index:900;background:#000;opacity:0;pointer-events:none;transition:opacity 3s var(--ease-io)}
 #endFade.on{opacity:1}
 .s-end .lower{max-width:calc(var(--u)*1100)}
@@ -320,7 +321,7 @@ body.hc #hud{opacity:1}
 </section>
 
 <!-- ================= S10. KẾT: Trái Đất nhỏ và xa, bình minh; lần nổ sáng thứ hai ở bước 1; bước 4 = tắt dần về đen (không tự kết thúc) ================= -->
-<section class="slide s-end" data-id="S10" data-hook="end" data-title="Kết" data-trans="slow" data-budget="35" data-scene="none" data-cam="sky" data-scrim="bottom">
+<section class="slide s-end" data-id="S10" data-hook="end" data-title="Kết" data-trans="slow" data-tintdur="18" data-budget="35" data-scene="galaxy" data-cam="galaxy" data-scrim="bottom">
   <canvas id="endCv" class="bgvid" aria-hidden="true"></canvas>
   <div class="chapter kick rv">Chương VI · Kết</div>
   <div class="lower">
@@ -803,7 +804,7 @@ const Space = (() => {
   const shared = { alpha:{value:0}, sunPos:null, time:{value:0} };   // dùng chung cho các shader của hệ
   let dawnV, tmp, tmp2, sunTarget, sunLocal, EPI_LIGHT, DAWN0, DAWN1, dawnGlow, dawnRays;
   const GAL = {R:6.5, N:15000, NLOW:6000, SUN:.52};            // S09: bán kính thiên hà (đơn vị cảnh); Mặt Trời ở khoảng 26.000 / 50.000 năm ánh sáng
-  let galGroup, galPts, galSpark, galHalo, galCore, galOrbit, galHaze; const gal = {vis:0, orb:0, goal:0, zt:0, zg:0}, sunW = new THREE.Vector3(), sunP = new THREE.Vector3(); let galNear;
+  let galGroup, galPts, galSpark, galHalo, galCore, galOrbit, galHaze; const gal = {vis:0, orb:0, goal:0, zt:0, zg:0, run:0, rt:0}, runV = new THREE.Vector3(), runU = new THREE.Vector3(), runQ = new THREE.Quaternion(), sunW = new THREE.Vector3(), sunP = new THREE.Vector3(); let galNear;
   const dawn = {w:0, goal:0, vis:0};                     // S10: w = Mặt Trời đã mọc tới đâu (0 sau rìa, 1 chiếu nghiêng)
 
   /* ---------- nền vũ trụ: tinh vân fbm (độ phân giải thấp, 10 lần/giây) + lớp tối bên trái + viền tối ---------- */
@@ -869,18 +870,18 @@ const Space = (() => {
     });
   }
   /* đổi màu tinh vân trong 0,9 giây, chạy cùng lúc với camera */
-  function setTint(colors, bottom, instant){
+  function setTint(colors, bottom, instant, dur){
     stage.style.setProperty('--n1', colors[0]); stage.style.setProperty('--n2', colors[1]);
     if(!ok) return;
     const u = nebMats[0].uniforms, to = colors.map(rgb);
-    tint = {from:[u.c1.value.clone(), u.c2.value.clone(), u.c3.value.clone()], to, b0:composeMat.uniforms.bottom.value, b1:bottom ? 1 : 0, t:instant ? .9 : 0};
+    tint = {from:[u.c1.value.clone(), u.c2.value.clone(), u.c3.value.clone()], to, b0:composeMat.uniforms.bottom.value, b1:bottom ? 1 : 0, dur:dur || .9, t:instant ? (dur || .9) : 0};
     wake();
   }
   function drawSky(dt){
     const u = nebMats[0].uniforms;
     u.t.value += dt; nebAge += dt;
     if(tint){
-      tint.t += dt; const e = easeIO(clamp(tint.t/.9,0,1));
+      tint.t += dt; const e = easeIO(clamp(tint.t/tint.dur,0,1));
       [u.c1,u.c2,u.c3].forEach((c,i) => c.value.lerpVectors(tint.from[i], tint.to[i], e));
       composeMat.uniforms.bottom.value = lerp(tint.b0, tint.b1, e);
       if(e === 1) tint = null;
@@ -1419,6 +1420,7 @@ const Space = (() => {
     /* FOV dọc cố định: màn hẹp hơn 16:9 thì lùi camera; màn rộng hơn thì thấy thêm hai bên */
     const r = cam.r * Math.max(1, (16/9)/(W/H));
     /* kính thiên văn S09: máy ảnh lao thẳng vào chấm Mặt Trời (zoom theo logarit để tốc độ cảm nhận đều), dừng ở đúng vị trí Mặt Trời của S10 */
+    if(gal.run) gal.rt += dt; else gal.rt = 0;
     const zr = name === 'galaxy' ? (gal.zg ? 1/5.5 : -1/2.6) : -1/3.2; gal.zt = clamp(gal.zt + dt*zr, 0, 1);
     const gz = easeIO(gal.zt); let tx = 0, ty = 0, tz = 0, rr = r, elz = el, oxz = cam.ox, oyz = cam.oy;
     if(gz > 0){
@@ -1497,7 +1499,10 @@ const Space = (() => {
       galGroup.rotation.y += dt*.06;                                  // quay chậm, nhánh xoắn kéo lê phía sau
       galPts.material.opacity = gal.vis*(hc ? .95 : .85); galCore.material.opacity = gal.vis*(.6 + .1*Math.sin(drift*1.3)); galHaze.material.opacity = gal.vis*(CONFIG.lowFx ? .26 : .34)*(1 + .12*Math.sin(drift*.9));
       galHalo.material.opacity = gal.vis*(.65 + .35*gal.orb)*(1 + .08*Math.sin(drift*2.6)); galHalo.userData.dot.material.opacity = gal.vis; galHalo.scale.setScalar((.95 + .5*gal.orb)*Math.pow(.1125/1.45, gz)); galHalo.userData.dot.scale.setScalar(.26*Math.pow(.0375/.26, gz));
-      galPts.material.size = (CONFIG.lowFx ? .06 : .042)*(1 - .8*gz); galHaze.material.size = .75*(1 - .7*gz); galCore.material.opacity *= 1 - .92*gz; galNear.material.opacity = gal.vis*smooth01(gz, .25, .85);
+      galPts.material.size = (CONFIG.lowFx ? .06 : .042)*(1 - .8*gz); galHaze.material.size = .75*(1 - .7*gz); galCore.material.opacity *= 1 - .92*gz; galNear.material.opacity = gal.vis*smooth01(gz, .25, .85)*(1 - smooth01(gal.rt, 1, 10));
+      { const k = gal.rt, dist = .03*Math.pow(k, 1.75); runQ.copy(galGroup.quaternion).invert();
+        runV.set(0, 0, 0).setFromMatrixColumn(camera.matrixWorld, 0).multiplyScalar(-.92).addScaledVector(runU.setFromMatrixColumn(camera.matrixWorld, 1), .38).multiplyScalar(dist).applyQuaternion(runQ); galNear.position.copy(runV); }
+      { const hf = 1 - smooth01(gal.rt, .05, .6); galHalo.material.opacity *= hf; galHalo.userData.dot.material.opacity *= hf; }
       galOrbit.material.opacity = gal.vis*gal.orb*.42*(1 - gz); galSpark.material.opacity = gal.vis*(.62 + .3*Math.sin(drift*2.1))*(1 - .7*gz); galSpark.material.size = (CONFIG.lowFx ? .16 : .2)*(1 + .25*Math.sin(drift*3.1))*(1 - .85*gz);
     }
     dawn.w += (dawn.goal - dawn.w)*(1 - Math.exp(-dt*1.1)); dawn.vis += ((name === 'dawn' ? 1 : 0) - dawn.vis)*(1 - Math.exp(-dt*2.2));
@@ -1585,14 +1590,15 @@ const Space = (() => {
     /* S10: step >= 1 = Mặt Trời mọc; lần chuyển 0 → 1 (đi tới) là lần nổ sáng thứ hai của cả bài. instant = vào slide */
     galaxyStep(step, instant){ gal.goal = step >= 1 ? 1 : 0; if(step < 2) gal.zg = 0; if(instant){ gal.orb = gal.goal; if(step < 2) gal.zt = 0; } wake(); },
     teleSet(o){ if(!ok) return false; if(!o.on){ tele.on = false; return true; } if(!teleScene) buildTele(); Object.assign(tele, o); tele.on = true; return true; },
+    galaxyRun(on){ gal.run = on ? 1 : 0; wake(); },
     galaxyZoom(on, instant){ gal.zg = on ? 1 : 0; if(instant) gal.zt = gal.zg; wake(); },
     galaxyFocus(o){ if(!ok || !galGroup) return null; sunP.copy(galHalo.position); galGroup.localToWorld(sunP); sunP.project(camera); o.x = (sunP.x*.5 + .5)*W; o.y = (.5 - sunP.y*.5)*H; o.t = gal.zt; o.z = easeIO(gal.zt); o.on = name === 'galaxy' && gal.vis > .3; return o; },
-    dawnStep(step, instant){
+    dawnStep(step, instant, delay){
       const g = step >= 1 ? 1 : 0;
       if(instant){ dawn.w = dawn.goal = g; wake(); return; }
       if(g === dawn.goal) return; dawn.goal = g; wake();
       if(g === 1 && ok){
-                Fx.flash('#FFE6BC', CONFIG.lowFx ? .3 : .5, 1200);
+                setTimeout(() => { if(dawn.goal === 1) Fx.flash('#FFF1D6', CONFIG.lowFx ? .45 : .85, 1800); }, delay | 0);
       }
     },
     shiftState:() => ({p:mo.p, goal:mo.goal, L:lastL, earth:earth.position, sunDir:earthMat.uniforms.sun.value}),
@@ -1655,59 +1661,131 @@ Hooks.galaxy = (() => {
 /* S10: bước 1 Mặt Trời mọc (+ nổ sáng), 2 và 3 các dòng chữ, 4 tắt dần về đen. Dòng giơ tay đọc Store.get('hands') mỗi lần vào slide. */
 Hooks.end = (() => {
   const fade = $('#endFade'), hands = $('#endHands'), cv = $('#endCv'), ctx = cv && cv.getContext ? cv.getContext('2d') : null; let live = false, step = 0;
-  /* Nền S10 dựng bằng mã: Mặt Trời chuyển động trong không gian (hệ quy chiếu gắn với Ngân Hà), các hành tinh vẽ đường xoắn quanh đường đi của nó.
-     Chu kỳ, bán kính và tốc độ KHÔNG theo tỉ lệ thật (vòng lặp được phóng đại để nhìn thấy). Mặt phẳng quỹ đạo nghiêng khoảng 60° so với hướng đi. */
+  /* Nền S10 dựng bằng mã Canvas. Giai đoạn 1: Mặt Trời (chấm từ S09) lớn dần, chuyển động trong không gian, các hành tinh hiện dần và vẽ đường xoắn quanh đường đi của nó.
+     Giai đoạn 2 (bấm thêm một lần): hệ dừng giữa màn hình, co lại, nổ siêu tân tinh rồi thành hố đen có đĩa bồi tụ. Hoàn toàn minh hoạ, không theo tỉ lệ thật. */
   const TAU = Math.PI*2, V = .5, STEP = 1/40, TILT = 62*Math.PI/180;
   const nrm = [Math.cos(TILT), Math.sin(TILT), 0], E1 = [0, 0, 1], E2 = [nrm[1]*E1[2] - nrm[2]*E1[1], nrm[2]*E1[0] - nrm[0]*E1[2], nrm[0]*E1[1] - nrm[1]*E1[0]];
   const PL = [['mercury',.17,.9,'170,190,230'], ['venus',.27,1.5,'200,220,255'], ['earth',.39,2.2,'110,170,255'], ['mars',.53,3.2,'255,150,130'], ['jupiter',.95,6,'150,190,255'], ['saturn',1.35,9,'190,200,255'], ['uranus',1.8,14,'120,220,255'], ['neptune',2.3,19,'90,140,255']]
     .map(([id, R, P, c], i) => ({id, R, w:TAU/P, c, ph:i*1.9, cap:Math.round(40*Math.min(11, Math.max(4, P*1.3))), buf:null, n:0, h:0}));
   const DUST = Array.from({length:70}, () => ({x:(Math.random() - .3)*14, y:(Math.random() - .5)*5, z:(Math.random() - .5)*7, s:.6 + Math.random()*1.2}));
+  const rnd = Math.random, unit = () => { const z = rnd()*2 - 1, a = rnd()*TAU, r = Math.sqrt(1 - z*z); return [r*Math.cos(a), r*Math.sin(a), z]; };
+  const CPAL = {rim:['70,150,255', '110,190,255', '60,120,255'], mid:['255,170,70', '255,235,150', '120,230,140', '255,205,110'], inner:['255,110,200', '190,90,255', '255,140,230'], core:['255,140,60', '255,230,170']};
+  const pick = rr => { const L = rr > .85 ? CPAL.rim : rr > .68 ? CPAL.mid : rr > .5 ? CPAL.inner : CPAL.core; return L[(rnd()*L.length) | 0]; };
+  /* vỏ tàn dư siêu tân tinh: các sợi (đường đi ngẫu nhiên trên mặt cầu) nhiều màu, viền ngoài xanh lam; vỏ nở ra dần */
+  const SH = []; for(let c = 0; c < 150; c++){ let d = unit(), h = unit(); const rr = .32 + rnd()*.7, col = pick(rr), n = 40 + (rnd()*80 | 0), st = .02 + rnd()*.025;
+    for(let i = 0; i < n; i++){ d = [d[0] + h[0]*st, d[1] + h[1]*st, d[2] + h[2]*st]; let l = Math.hypot(d[0], d[1], d[2]) || 1; d = d.map(v => v/l); h = [h[0] + (rnd() - .5)*.7, h[1] + (rnd() - .5)*.7, h[2] + (rnd() - .5)*.7]; l = Math.hypot(h[0], h[1], h[2]) || 1; h = h.map(v => v/l);
+      SH.push({x:d[0], y:d[1], z:d[2], rr:rr + (rnd() - .5)*.05, c:col, s:.8 + rnd()*2.2, a:.3 + rnd()*.7, ph:rnd()*TAU}); } }
+  for(let i = 0; i < 2600; i++){ const d = unit(), rr = Math.pow(rnd(), .55)*1.02; SH.push({x:d[0], y:d[1], z:d[2], rr, c:pick(rr), s:.6 + rnd()*1.6, a:.25 + rnd()*.6, ph:rnd()*TAU}); }
+  const BURST_C = ['255,244,220', '255,205,130', '255,150,90', '255,110,150', '170,140,255', '130,190,255', '150,235,150'];
+  const BU = Array.from({length:4200}, () => ({a:rnd()*TAU, sp:.3 + Math.pow(rnd(), .6)*1.15, c:BURST_C[(rnd()*BURST_C.length) | 0], s:.6 + rnd()*1.6, d:rnd()*.5}));
+  const STARS = Array.from({length:70}, () => ({x:rnd(), y:rnd(), r:2 + rnd()*6, c:rnd() < .6 ? '255,214,160' : '255,255,255', d:rnd()*3}));
+  /* hố đen: đĩa bồi tụ rất dẹt, hàng nghìn vệt quay theo định luật Kepler; ảnh thấu kính hấp dẫn của nửa đĩa phía sau vòng qua đỉnh và đáy */
+  const DK = Array.from({length:9000}, () => { const r = 1.3 + 7.7*Math.pow(rnd(), 2.2), t = (r - 1.3)/7.7; return {r, a:rnd()*TAU, w:2.6/Math.pow(r, 1.5), t, rb:Math.min(9, (t*10) | 0), j:(rnd() - .5)*.05}; });
+  const RAMP = [[0, [255, 252, 245]], [.25, [255, 226, 172]], [.5, [255, 172, 92]], [.75, [208, 118, 62]], [1, [140, 82, 52]]];
+  const ramp = t => { for(let i = 1; i < RAMP.length; i++) if(t <= RAMP[i][0]){ const a = RAMP[i - 1], b = RAMP[i], k = (t - a[0])/(b[0] - a[0]); return a[1].map((v, n) => (v + (b[1][n] - v)*k) | 0); } return RAMP[4][1]; };
+  const SPR = {}; const spr = c => SPR[c] || (SPR[c] = (() => { const k = document.createElement('canvas'); k.width = k.height = 64; const g = k.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.16, `rgba(${c},.95)`); gr.addColorStop(.5, `rgba(${c},.26)`); gr.addColorStop(1, `rgba(${c},0)`); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return k; })());
+  const sn = {on:false, t:0};
   let t = 0, acc = 0, W = 0, H = 0, dpr = 1, sunX = 0, fr = false;
   const smt = (x, a, b) => { const k = Math.min(1, Math.max(0, (x - a)/(b - a))); return k*k*(3 - 2*k); }, vf = tt => smt(tt, 1, 4.2), rsf = tt => smt(tt, 1.4, 5);
-  const planetAt = (q, tt, sxv) => { const a = q.w*tt + q.ph, rr = rsf(tt), c = Math.cos(a)*q.R*rr, d = Math.sin(a)*q.R*rr; return [sxv + c*E1[0] + d*E2[0], c*E1[1] + d*E2[1], c*E1[2] + d*E2[2]]; };
-  function reset(){ t = 0; acc = 0; sunX = 0; PL.forEach(q => { q.buf = new Float32Array(q.cap*3); q.n = 0; q.h = 0; }); }
+  const m1 = () => sn.on ? 1 - smt(sn.t, 0, 2.2) : 1, suck = () => sn.on ? 1 - smt(sn.t, 2.4, 3.4) : 1;
+  const planetAt = (q, tt, sxv) => { const a = q.w*tt + q.ph, rr = rsf(tt)*suck(), c = Math.cos(a)*q.R*rr, d = Math.sin(a)*q.R*rr; return [sxv + c*E1[0] + d*E2[0], c*E1[1] + d*E2[1], c*E1[2] + d*E2[2]]; };
+  function reset(){ t = 0; acc = 0; sunX = 0; sn.on = false; sn.t = 0; PL.forEach(q => { q.buf = new Float32Array(q.cap*3); q.n = 0; q.h = 0; }); if(cv) cv.classList.remove('full'); }
   function sample(){ PL.forEach(q => { const p = planetAt(q, t, sunX); q.buf.set(p, q.h*3); q.h = (q.h + 1) % q.cap; if(q.n < q.cap) q.n++; }); }
+  const rg = (x, y, r0, r1, stops) => { const g = ctx.createRadialGradient(x, y, r0, x, y, r1); stops.forEach(s => g.addColorStop(s[0], s[1])); return g; };
+  /* siêu tân tinh → hố đen. u = giây kể từ lúc nổ; (cx, cy) = tâm màn hình */
+  function drawSN(u, cx, cy, tt, low){
+    const hs = H/1080, kq = low ? .3 : 1;
+    if(u > 0){
+      const E = (1 - Math.exp(-.45*u))*(1 - .88*smt(u, 8, 14)), shellA = 1 - smt(u, 8.5, 13.5), Rf = H*.46, rot = u*.05, cr = Math.cos(rot), sr = Math.sin(rot);
+      if(shellA > .01 && E > .02){ const R = Rf*E; ctx.fillStyle = rg(cx, cy, R*.55, R*1.08, [[0, 'rgba(70,150,255,0)'], [.62, `rgba(70,140,255,${.09*shellA})`], [.88, `rgba(90,170,255,${.24*shellA})`], [1, 'rgba(60,120,255,0)']]); ctx.fillRect(cx - R*1.1, cy - R*1.1, R*2.2, R*2.2);
+        ctx.fillStyle = rg(cx, cy, 0, R*.8, [[0, `rgba(255,120,200,${.13*shellA})`], [.6, `rgba(255,170,90,${.07*shellA})`], [1, 'rgba(255,150,80,0)']]); ctx.fillRect(cx - R, cy - R, R*2, R*2); }
+      const cf = Math.exp(-u*1.2); if(cf > .02){ const r = H*(.35 + .85*(1 - cf)); ctx.fillStyle = rg(cx, cy, 0, r, [[0, `rgba(255,250,235,${cf})`], [.25, `rgba(255,220,160,${cf*.7})`], [1, 'rgba(255,150,80,0)']]); ctx.fillRect(cx - r, cy - r, r*2, r*2); }
+      [[0, 1.05, '255,244,225'], [.4, .72, '255,170,110'], [.9, .46, '150,190,255']].forEach(([dl, mx, col]) => { const uu = u - dl; if(uu <= 0) return; const rr = H*mx*(1 - Math.exp(-uu*.8)), al = Math.exp(-uu*.45)*.85; if(al < .02) return;
+        ctx.lineWidth = (6 + 28*Math.exp(-uu*.7))*dpr; ctx.strokeStyle = `rgba(${col},${al*.25})`; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TAU); ctx.stroke(); ctx.lineWidth = 2.4*dpr; ctx.strokeStyle = `rgba(${col},${al})`; ctx.stroke(); });
+      const nb = (BU.length*kq) | 0, bf = 1 - smt(u, 5, 12);
+      if(bf > .01) for(let i = 0; i < nb; i++){ const e = BU[i], uu = u - e.d; if(uu <= 0) continue; const al = Math.exp(-uu*.45)*bf; if(al < .02) continue; const k = (1 - Math.exp(-uu*1.1))/1.1*e.sp*H*.62, sz = Math.max(1.5, e.s*hs*3.2*(1 + .6*Math.exp(-uu)));
+        ctx.globalAlpha = al; ctx.drawImage(spr(e.c), cx + Math.cos(e.a)*k - sz, cy + Math.sin(e.a)*k*.88 - sz, sz*2, sz*2); }
+      const ns = (SH.length*(low ? .35 : 1)) | 0, app = smt(u, .2, 1.4);
+      if(shellA > .01 && E > .02) for(let i = 0; i < ns; i++){ const p = SH[i], x1 = p.x*cr + p.z*sr, z1 = -p.x*sr + p.z*cr, al = p.a*shellA*app*(.7 + .3*z1)*(.78 + .22*Math.sin(tt*1.7 + p.ph)), sz = Math.max(2, p.s*hs*(1 + .35*z1)*5);
+        ctx.globalAlpha = Math.min(1, al*1.25); ctx.drawImage(spr(p.c), cx + x1*Rf*p.rr*E - sz, cy + p.y*Rf*p.rr*E*.92 - sz, sz*2, sz*2); }
+      ctx.globalAlpha = 1;
+      STARS.forEach(o => { const al = smt(u, .3 + o.d*.4, 1.6 + o.d)*(1 - smt(u, 10, 15))*(.7 + .3*Math.sin(tt*2 + o.d*9)); if(al < .02) return; const x = o.x*W, y = o.y*H, r = o.r*hs*2.4;
+        ctx.globalAlpha = al; ctx.drawImage(spr(o.c), x - r, y - r, r*2, r*2); ctx.strokeStyle = `rgba(${o.c},${al*.7})`; ctx.lineWidth = Math.max(1, hs); ctx.beginPath(); ctx.moveTo(x - r*2.2, y); ctx.lineTo(x + r*2.2, y); ctx.moveTo(x, y - r*2.2); ctx.lineTo(x, y + r*2.2); ctx.stroke(); }); ctx.globalAlpha = 1;
+    }
+    const bh = smt(u, 5, 11.5); if(bh < .01) return;
+    const RH = H*.15*bh, da = smt(u, 7.5, 12), dk = smt(u, 5, 11), tl = -.1, ct = Math.cos(tl), st = Math.sin(tl), FL = .085;
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = `rgba(1,1,4,${.8*dk})`; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = rg(cx, cy, H*.25, H*1.1, [[0, 'rgba(0,0,0,0)'], [1, `rgba(0,0,3,${.7*dk})`]]); ctx.fillRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    if(da > .01){
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(tl); ctx.scale(1, .17);
+      ctx.fillStyle = rg(0, 0, RH, H*1.5, [[0, `rgba(200,110,60,${.38*da})`], [.4, `rgba(150,80,45,${.2*da})`], [1, 'rgba(120,60,30,0)']]); ctx.fillRect(-H*1.6, -H*1.6, H*3.2, H*3.2);
+      ctx.fillStyle = rg(0, 0, RH*.9, RH*5.2, [[0, `rgba(255,240,215,${.8*da})`], [.3, `rgba(255,196,120,${.4*da})`], [1, 'rgba(255,150,80,0)']]); ctx.fillRect(-RH*5.4, -RH*5.4, RH*10.8, RH*10.8); ctx.restore(); }
+    const P = (x, y) => [cx + (x*ct - y*st)*RH, cy + (x*st + y*ct)*RH], nd = (DK.length*(low ? .4 : 1)) | 0, bk = [], get = (g, rb, dl) => { const k = (g*10 + rb)*3 + dl; return bk[k] || (bk[k] = new Path2D()); };
+    if(da > .01) for(let i = 0; i < nd; i++){ const p = DK[i], a1 = p.a + p.w*tt, L = .035 + p.w*.12, a0 = a1 - L, c1 = Math.cos(a1), s1 = Math.sin(a1), c0 = Math.cos(a0), s0 = Math.sin(a0), back = s1 < 0, dl = c1 < -.35 ? 0 : c1 < .35 ? 1 : 2,
+        rl = 1.06 + .18*(p.r - 1.3), A = P(p.r*c0, p.r*s0*FL + p.j*p.r), B = P(p.r*c1, p.r*s1*FL + p.j*p.r), la = P(rl*c0, rl*s0*(back ? 1 : .78)), lb = P(rl*c1, rl*s1*(back ? 1 : .78)), pf = get(back ? 0 : 2, p.rb, dl), pl = get(back ? 1 : 3, p.rb, dl);
+      pf.moveTo(A[0], A[1]); pf.lineTo(B[0], B[1]); pl.moveTo(la[0], la[1]); pl.lineTo(lb[0], lb[1]); }
+    const strokeGroup = g => { for(let rb = 0; rb < 10; rb++){ const t = rb/9, col = ramp(t); for(let dl = 0; dl < 3; dl++){ const pa = bk[(g*10 + rb)*3 + dl]; if(!pa) continue; const al = da*.42*(1 - .5*t)*[.5, .78, 1][dl]*(g === 3 ? .55 : g === 1 ? 1.15 : 1);
+          ctx.strokeStyle = `rgba(${col[0]},${col[1]},${col[2]},${Math.min(1, al)})`; ctx.lineWidth = (1 + (1 - t)*1.9)*hs*1.1; ctx.stroke(pa); } } };
+    ctx.lineCap = 'round'; strokeGroup(0); strokeGroup(1);
+    ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = rg(cx, cy, RH*.96, RH*1.06, [[0, 'rgba(0,0,0,1)'], [1, 'rgba(0,0,0,0)']]); ctx.beginPath(); ctx.arc(cx, cy, RH*1.06, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(255,214,150,${.3*bh})`; ctx.lineWidth = Math.max(1, RH*.12); ctx.beginPath(); ctx.arc(cx, cy, RH*1.07, 0, TAU); ctx.stroke(); ctx.strokeStyle = `rgba(255,248,232,${.95*bh})`; ctx.lineWidth = Math.max(1, RH*.025); ctx.stroke();
+    if(da > .01){ ctx.save(); ctx.translate(cx, cy); ctx.rotate(tl*.6); [[.5, .14], [.22, .3], [.07, .7]].forEach(([w, al]) => { ctx.strokeStyle = `rgba(255,${225 + 20*w | 0},${170 + 50*w | 0},${al*da})`; ctx.lineWidth = Math.max(1, RH*w); ctx.beginPath(); ctx.arc(0, 0, RH*1.36, Math.PI*1.04, Math.PI*1.96); ctx.stroke(); }); ctx.restore(); }
+    strokeGroup(2); strokeGroup(3);
+  }
   function tick(dt){
     if(!live) return false;
     const w = cv.clientWidth, h = cv.clientHeight; if(!w || !h || !ctx) return true;
-    dt = Math.min(dt, .05); const low = CONFIG.lowFx; dpr = low ? .7 : .9;
+    dt = Math.min(dt, .05); const low = CONFIG.lowFx; dpr = low ? .7 : Math.min(window.devicePixelRatio || 1, 1.5);
     const bw = Math.round(w*dpr), bh = Math.round(h*dpr); if(cv.width !== bw || cv.height !== bh){ cv.width = bw; cv.height = bh; } W = bw; H = bh;
-    acc += dt; fr = !fr; if(fr && !low && !(t < 1.5)) return true;  /* vẽ nửa số khung: mô phỏng vẫn chạy đúng thời gian */
-    while(acc >= STEP){ acc -= STEP; t += STEP; sunX += V*vf(t)*STEP; sample(); }
-    const tt = t + acc, vv = vf(tt), sx = sunX + V*vv*acc, intro = 1 - smt(tt, 0, 4.2), yaw = .3 + .28*Math.sin(tt*.13), pit = .62 + .3*Math.sin(tt*.09 + 1), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
-    const DZ = 4.2, F = H*.78, cx = W*.7, cyy = H*.44;
+    acc += dt; fr = !fr; if(fr && low && !(t < 1.5)) return true;  /* vẽ nửa số khung: mô phỏng vẫn chạy đúng thời gian */
+    while(acc >= STEP){ acc -= STEP; t += STEP; if(sn.on) sn.t += STEP; sunX += V*vf(t)*m1()*STEP; sample(); }
+    const snT = sn.on ? sn.t + acc : 0, u = snT - 3.6, tt = t + acc, vv = vf(tt)*(sn.on ? 1 - smt(snT, 0, 2.2) : 1), sx = sunX + V*vv*acc;
+    const cs = smt(snT, 0, 2.4), yaw = .3 + .28*Math.sin(tt*.13), pit = .62 + .3*Math.sin(tt*.09 + 1), cy_ = Math.cos(yaw), sy_ = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
+    const DZ = 4.2, F = H*.78, cx = W*(.7 - .2*cs), cyy = H*(.44 + .06*cs), fa = suck();
     const prj = (x, y, z) => { x -= sx; const x1 = x*cy_ + z*sy_, z1 = -x*sy_ + z*cy_, y2 = y*cp - z1*sp, z2 = y*sp + z1*cp, d = DZ + z2; return d < .5 ? null : [cx + F*x1/d, cyy - F*y2/d, d]; };
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     /* bụi sao trôi ngược chiều chuyển động: cảm giác tốc độ */
-    DUST.forEach(o => { let x = o.x - sx*1.15; x = ((x + 4) % 14 + 14) % 14 - 4 + sx; const q = prj(x, o.y, o.z); if(q){ ctx.fillStyle = `rgba(190,210,255,${Math.min(.8, .9/q[2])})`; ctx.beginPath(); ctx.arc(q[0], q[1], o.s*dpr*(2.4/q[2]), 0, TAU); ctx.fill(); } });
+    const dustA = 1 - smt(snT, 3, 4.2);
+    if(dustA > .01) DUST.forEach(o => { let x = o.x - sx*1.15; x = ((x + 4) % 14 + 14) % 14 - 4 + sx; const q = prj(x, o.y, o.z); if(q){ ctx.fillStyle = `rgba(190,210,255,${Math.min(.8, .9/q[2])*dustA*vf(tt)})`; ctx.beginPath(); ctx.arc(q[0], q[1], o.s*dpr*(2.4/q[2]), 0, TAU); ctx.fill(); } });
     /* vệt vàng của Mặt Trời */
     const s0 = prj(sx, 0, 0), s1 = prj(sx - 7, 0, 0);
-    if(s0 && s1){ const g = ctx.createLinearGradient(s0[0], s0[1], s1[0], s1[1]); g.addColorStop(0, `rgba(255,236,170,${.85*vv})`); g.addColorStop(.35, `rgba(255,200,110,${.35*vv})`); g.addColorStop(1, 'rgba(255,170,80,0)');
+    if(s0 && s1 && u < 0){ const g = ctx.createLinearGradient(s0[0], s0[1], s1[0], s1[1]); g.addColorStop(0, `rgba(255,236,170,${.85*vv})`); g.addColorStop(.35, `rgba(255,200,110,${.35*vv})`); g.addColorStop(1, 'rgba(255,170,80,0)');
       ctx.strokeStyle = g; ctx.lineWidth = 7*dpr; ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke(); ctx.lineWidth = 2.2*dpr; ctx.strokeStyle = g; ctx.stroke(); }
     /* đường đi các hành tinh: sáng nhất ở đầu, mờ dần ở đuôi */
     const BANDS = low ? 4 : 6;
-    PL.forEach(q => {
+    if(fa > .01) PL.forEach(q => {
       const pts = []; for(let k = 0; k < q.n; k += 2){ const i = (q.h - q.n + k + q.cap) % q.cap; pts.push(prj(q.buf[i*3], q.buf[i*3 + 1], q.buf[i*3 + 2])); }
       const hp = planetAt(q, tt, sx), hq = prj(hp[0], hp[1], hp[2]); pts.push(hq);
       const per = Math.max(2, Math.ceil(pts.length/BANDS));
       for(let b = 0; b < BANDS; b++){
         const a0 = b*per, a1 = Math.min(pts.length - 1, (b + 1)*per); if(a0 >= pts.length - 1) break;
-        const k = (b + 1)/BANDS, al = Math.pow(k, 1.7);
+        const k = (b + 1)/BANDS, al = Math.pow(k, 1.7)*fa;
         const run = () => { ctx.beginPath(); let pen = false; for(let j = a0; j <= a1; j++){ const p = pts[j]; if(!p){ pen = false; continue; } if(pen) ctx.lineTo(p[0], p[1]); else { ctx.moveTo(p[0], p[1]); pen = true; } } ctx.stroke(); };
         if(!low && b >= BANDS - 3){ ctx.strokeStyle = `rgba(${q.c},${.16*al})`; ctx.lineWidth = (7 + 5*k)*dpr; run(); }
         ctx.strokeStyle = `rgba(${q.c},${.85*al})`; ctx.lineWidth = (1.1 + 1.5*k)*dpr; run();
       }
-      if(hq){ const r = (3.2 + 1.6*(q.R > .9))*dpr*(3.2/hq[2])*rsf(tt); const g = ctx.createRadialGradient(hq[0], hq[1], 0, hq[0], hq[1], r*4); g.addColorStop(0, `rgba(${q.c},.9)`); g.addColorStop(1, `rgba(${q.c},0)`); ctx.fillStyle = g; ctx.fillRect(hq[0] - r*4, hq[1] - r*4, r*8, r*8); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(hq[0], hq[1], r*.7, 0, TAU); ctx.fill(); }
+      if(hq){ const r = (2.4 + 1.2*(q.R > .9))*dpr*(3.2/hq[2])*rsf(tt)*fa; const g = ctx.createRadialGradient(hq[0], hq[1], 0, hq[0], hq[1], r*4); g.addColorStop(0, `rgba(${q.c},.9)`); g.addColorStop(1, `rgba(${q.c},0)`); ctx.fillStyle = g; ctx.fillRect(hq[0] - r*4, hq[1] - r*4, r*8, r*8); ctx.fillStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.arc(hq[0], hq[1], r*.7, 0, TAU); ctx.fill(); }
     });
-    /* Mặt Trời */
-    if(s0){ const r = 15*dpr*(4.2/s0[2])*(1 + .25*intro), g = ctx.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], r*4.5); g.addColorStop(0, 'rgba(255,248,215,1)'); g.addColorStop(.18, 'rgba(255,214,120,.9)'); g.addColorStop(.5, 'rgba(255,170,70,.25)'); g.addColorStop(1, 'rgba(255,140,50,0)'); ctx.fillStyle = g; ctx.fillRect(s0[0] - r*4.5, s0[1] - r*4.5, r*9, r*9); ctx.fillStyle = 'rgba(255,252,235,1)'; ctx.beginPath(); ctx.arc(s0[0], s0[1], r*.85, 0, TAU); ctx.fill(); }
+    /* Mặt Trời: lớn dần từ chấm của S09, rõ ràng lớn hơn mọi hành tinh; khi sắp nổ thì co lại và rung */
+    if(s0 && u < 0){ const grow = 1.25 + 1.0*smt(tt, .8, 7), collapse = 1 - .62*smt(snT, 2.4, 3.5), pulse = snT > 2.4 ? 1 + .1*Math.sin(snT*34)*smt(snT, 2.4, 3.2) : 1,
+        r = 15*dpr*(4.2/s0[2])*grow*collapse*pulse, g = ctx.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], r*4.5); g.addColorStop(0, 'rgba(255,248,215,1)'); g.addColorStop(.18, 'rgba(255,214,120,.9)'); g.addColorStop(.5, 'rgba(255,170,70,.25)'); g.addColorStop(1, 'rgba(255,140,50,0)');
+      ctx.fillStyle = g; ctx.fillRect(s0[0] - r*4.5, s0[1] - r*4.5, r*9, r*9); ctx.fillStyle = 'rgba(255,252,235,1)'; ctx.beginPath(); ctx.arc(s0[0], s0[1], r*.85, 0, TAU); ctx.fill(); }
+    if(sn.on && snT > 2.4) drawSN(u, W/2, cyy, tt, low);
     ctx.globalCompositeOperation = 'source-over';
     return true;
   }
   return {
-    enter(){ live = true; reset(); if(cv){ cv.style.transition = 'none'; cv.classList.add('on'); void cv.offsetWidth; cv.style.transition = ''; } Loop.add(tick); if(hands){ const n = Store.get('hands'); hands.textContent = n ? `Lúc đầu có ${n} bạn giơ tay` : ''; hands.hidden = !n; } },
-    step(el, s, dir){ step = s; Space.dawnStep(s, dir === 0); if(fade) fade.classList.toggle('on', s >= 4); if(cv) cv.classList.add('on'); },
-    leave(){ live = false; if(fade) fade.classList.remove('on'); if(cv) cv.classList.remove('on'); }
+    enter(){ live = true; reset(); Space.galaxyRun(true); if(cv){ cv.style.transition = 'none'; cv.classList.add('on'); void cv.offsetWidth; cv.style.transition = ''; } Loop.add(tick); if(hands){ const n = Store.get('hands'); hands.textContent = n ? `Lúc đầu có ${n} bạn giơ tay` : ''; hands.hidden = !n; } },
+    step(el, s, dir){
+      step = s;
+      if(s >= 4 && !sn.on){ sn.on = true; sn.t = dir === 0 ? 40 : 0; if(dir === 0) t = Math.max(t, 20); if(cv) cv.classList.add('full'); }
+      else if(s < 4 && sn.on){ reset(); if(cv) cv.classList.add('on'); }
+      Space.dawnStep(s >= 4 ? 1 : 0, dir === 0, 3600); if(cv) cv.classList.add('on');
+    },
+    leave(){ live = false; sn.on = false; Space.galaxyRun(false); if(fade) fade.classList.remove('on'); if(cv){ cv.classList.remove('on'); cv.classList.remove('full'); } }
   };
 })();
 
@@ -2025,7 +2103,7 @@ const Deck = (() => {
     idx = n; step = dir > 0 ? 0 : info[n].steps;
     const d = inc.dataset;
     document.documentElement.style.setProperty('--acc', d.accent);
-    Space.setTint(d.nebula.split(','), d.scrim === 'bottom', o.instant || !out);
+    Space.setTint(d.nebula.split(','), d.scrim === 'bottom', o.instant || !out, dir > 0 ? +d.tintdur || 0 : 0);
     Space.go(d.scene || 'none', d.cam, dir, o.instant);
     $('#hud').textContent = n < shown ? String(info[n].num).padStart(2,'0') + ' / ' + String(TOTAL).padStart(2,'0') : '';
     reset(inc); inc.classList.add('active'); inc.style.zIndex = 2;
